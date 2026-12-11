@@ -11,9 +11,10 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const POSN = ['unidades', 'decenas', 'centenas', 'millares', 'decenas de millar'];
 const st = { v: 50, src: 'todo', avoid: false };
+let C = null;
 let M = null, cur = 0, spinning = false, revealed = false;
 
-function compute() { M = E.model(st.v, { src: st.src, avoid: st.avoid }); }
+function compute() { M = E.model(st.v, { src: st.src, avoid: st.avoid }); C = null; }
 
 // ---------- bolas ----------
 $('balls').innerHTML = [0, 1, 2, 3, 4].map(i => `<div class="ball" id="b${i}"><div class="sph"><b>0</b></div><div class="meter" title="La raya blanca es el 10 % del azar"><i></i><u></u></div><span class="pct num">10,0 %</span><small>${POSN[4 - i]}</small></div>`).join('');
@@ -65,6 +66,31 @@ function why(x) {
   $('terms').innerHTML = T.map(([n, [i, p], k]) => `<div class="chip"><span>${n}</span><b class="num">${pad(i, k)}</b><span>${pc(p, k)} · azar ${pc(10 ** -k, k)}</span></div>`).join('');
 }
 
+// ---------- para cobrar algo ----------
+function cobrarTab() {
+  if (!C) C = E.cobrar(M);
+  $('pAnyTxt').textContent = pc(E.P_ANY_UNIFORM);
+  const mx = Math.max(...E.CATS.map(c => c[1]));
+  $('cats').innerHTML = E.CATS.map(([n, p, e], i) => `<div class="cat"><span>${n}</span><b class="num">${p < 0.001 ? pc(p, 3) : pc(p, 1)}</b><em class="num">${i >= 4 ? 'desde ' : ''}${fi(e)} €</em><div class="tr"><i style="width:${Math.max(0.6, p / mx * 100)}%"></i></div></div>`).join('');
+  const x = C.best;
+  $('cbBalls').innerHTML = [...pad(x)].map(ch => `<span>${ch}</span>`).join('');
+  $('cbTxt').textContent = `Según el modelo, ${pc(C.pAny(x), 2)} de cobrar algo, frente al ${pc(E.P_ANY_UNIFORM, 2)} de cualquier número. La diferencia es mínima: el historial apenas distingue unos números de otros.`;
+  const L = [`Termina en ${x % 10}: el modelo le da ${pc(M.p[0][x % 10], 2)} de ser el reintegro (azar: 10 %).`, `Acaba en ${pad(x % 100, 2)}: ${pc(M.P2[x % 100], 2)} de coincidir con cada uno de los tres primeros premios (azar: 1 %).`, `Probabilidad de salir directamente del bombo, en la pedrea o un premio mayor: ${pc(C.pExtract(x), 2)} (azar: 1,81 %).`];
+  $('cbWhy').innerHTML = L.map(t => `<li>${esc(t)}</li>`).join('');
+}
+$('cbShow').addEventListener('click', () => { if (!C) C = E.cobrar(M); scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); setTimeout(() => spinTo(C.best), reduced ? 0 : 350); });
+function pedreaStatic() {
+  const [a, b] = E.pedDigits, sc = v => (v - 0.08) / 0.04 * 100;
+  if (a && b) $('pedDd').innerHTML = a.c.map((c, d) => { const x = c / a.n, y = b.c[d] / b.n, l = Math.min(x, y), r = Math.max(x, y); return `<div class="dd"><b class="num">${d}</b><div class="dtrack"><s style="left:${sc(l)}%;width:${sc(r) - sc(l)}%"></s><i class="a" style="left:${sc(x)}%"></i><i class="b" style="left:${sc(y)}%"></i></div><span class="num mut" style="text-align:right">${c} → ${b.c[d]}</span></div>`; }).join('');
+  $('pedChi').innerHTML = E.pedPos.map((P, k) => `<div class="rr"><span>${POSN[k][0].toUpperCase() + POSN[k].slice(1)}</span><div class="track"><div class="bar" style="width:${P.p * 100}%;background:var(--ok)"></div><div class="exp" style="left:5%;background:var(--hot)"></div></div><span class="num" style="text-align:right">p = ${fp(P.p)}</span></div>`).join('') + '<p class="mut" style="font-size:13px;margin:4px 0 0">La raya roja marca p = 0,05: por debajo habría sospecha de sesgo.</p>';
+}
+function pedreaBacktest() {
+  const R = E.backtestPedrea();
+  $('pedBt').innerHTML = R.map(r => { const sd = Math.sqrt(r.n * r.pTop * (1 - r.pTop)), mx = r.exp * 1.5, lo = r.exp - 1.96 * sd, hi = r.exp + 1.96 * sd;
+    return `<div class="rr"><span>Pedrea ${r.y}: ${fi(r.n)} números</span><div class="track"><div class="band95" style="left:${lo / mx * 100}%;width:${(hi - lo) / mx * 100}%"></div><div class="bar" style="width:${r.hits / mx * 100}%"></div><div class="exp" style="left:${r.exp / mx * 100}%"></div></div><span class="num" style="text-align:right">${r.hits} / ${fi(r.exp)}</span></div>`; }).join('') +
+    `<p class="mut" style="font-size:14px;margin:6px 0 0">Barra: números extraídos que estaban entre los favoritos del modelo; raya: lo que daría elegir al azar; franja verde: lo normal por suerte. ${R.every(r => r.hits <= r.exp + 1.96 * Math.sqrt(r.n * 0.09)) ? 'Los dos años, el modelo acierta lo mismo que el azar.' : ''}</p>`;
+}
+
 // ---------- comprobar ----------
 function check(x) {
   const R = M.rankOf(x), prob = M.prob[x], pop = E.popular(x);
@@ -75,6 +101,8 @@ function check(x) {
   if (mj.length) facts.push(`Salió como ${mj.join(', ')}.`);
   facts.push(t3.length ? `Su terminación ${pad(x % 1000, 3)} ha dado el Gordo ${t3.length} ${t3.length > 1 ? 'veces' : 'vez'} (${t3.join(', ')}).` : `Ningún Gordo ha acabado en ${pad(x % 1000, 3)}.`);
   facts.push(`Acabados en ${pad(x % 100, 2)}: ${t2} Gordos (lo normal, unos 2). Acabados en ${x % 10}: ${r1} (lo normal, 21,5).`);
+  Object.keys(E.pedreaSet).forEach(y => { if (E.pedreaSet[y].has(x)) facts.push(`Salió en la pedrea de ${y} (100 € por décimo).`); });
+  if (prob > 0) { if (!C) C = E.cobrar(M); facts.push(`Opciones de cobrar algo este año: ${pc(C.pAny(x), 2)} según el modelo (cualquier número: ${pc(E.P_ANY_UNIFORM, 2)}).`); }
   if (pop) facts.push(`Es un número muy pedido: ${pop}.`);
   if (st.avoid && prob === 0) facts.unshift('Con el filtro de números muy pedidos activado, el modelo lo descarta.');
   const H = E.history(x), won = H.reduce((s, h) => s + h.eur, 0), spent = H.length * 20, wins = H.filter(h => h.eur > 0);
@@ -88,7 +116,7 @@ function check(x) {
       <h3>Si lo hubierais jugado cada año desde 2011</h3>
       <div class="kpis" style="margin-top:12px"><div class="kpi"><b class="num">${fi(spent)} €</b><span>jugados (un décimo al año)</span></div><div class="kpi"><b class="num">${fi(won)} €</b><span>ganados con los premios conocidos</span></div></div>
       <div class="yrs">${wins.length ? wins.map(h => `<div class="yr"><span class="num">${h.y}</span><span>${esc(h.prizes.map(p => p[0]).join(' + '))}</span><span class="e num">${fi(h.eur)} €</span></div>`).join('') : '<div class="yr zero"><span></span><span>Ningún premio en esos años</span><span></span></div>'}</div>
-      <p class="mut" style="font-size:14px">Sin la pedrea, que no tenemos año a año: da 100 € a un 1,8 % de los números. ${wins.length ? `Los otros ${H.length - wins.length} años, nada.` : ''}</p>
+      <p class="mut" style="font-size:14px">La pedrea solo la tenemos de 2024 y 2025; los años anteriores no cuentan la pedrea, que da 100 € a un 1,8 % de los números. ${wins.length ? `Los otros ${H.length - wins.length} años, nada.` : ''}</p>
     </div>`;
 }
 $('fCheck').addEventListener('submit', e => {
@@ -122,7 +150,7 @@ $('bPf').addEventListener('click', portfolio);
 let btDone = false;
 function runBacktest() {
   const bt = E.backtest({ from: 1900, src: 'todo' });
-  const tick = () => { const f = bt.step(4); $('btProg').firstElementChild.style.width = f * 100 + '%'; if (f < 1) setTimeout(tick, 0); else { btDone = true; renderBacktest(bt.summary(), bt.items); } };
+  const tick = () => { const f = bt.step(4); $('btProg').firstElementChild.style.width = f * 100 + '%'; if (f < 1) setTimeout(tick, 0); else { btDone = true; renderBacktest(bt.summary(), bt.items); setTimeout(pedreaBacktest, 30); } };
   tick();
 }
 function renderBacktest(S, items) {
@@ -179,13 +207,14 @@ function curiosos() {
       ['Terminación favorita (Monte Carlo)', '¿Es raro que el 85 saliera 7 veces?', `máximo ${E.max2}`, mc.p.max2],
       ['Terminaciones ausentes (Monte Carlo)', 'De dos cifras, nunca salidas', `${E.zeros2} de 100`, mc.p.zeros2],
       ['Pocos reintegros en 1 (Monte Carlo)', 'Elegida a posteriori: por eso se corrige', `solo ${Math.min(...G[0].n)}`, mc.p.min],
-      ['Replicación entre mitades (Monte Carlo)', '¿Lo que destaca antes destaca después?', `r = ${fd(t.halves.r, 2)}`, mc.p.r]];
+      ['Replicación entre mitades (Monte Carlo)', '¿Lo que destaca antes destaca después?', `r = ${fd(t.halves.r, 2)}`, mc.p.r]]
+      .concat(E.pedPos.map((P, k) => [`Pedrea: ${POSN[k]} (χ²)`, `${fi(P.used)} números de la pedrea 2024–2025`, `χ² = ${fd(P.chi)}`, P.p]));
     const idx = rows.map((r, i) => [r[3], i]).sort((a, b) => a[0] - b[0]), adj = []; let run = 0;
     idx.forEach(([p, i], k) => { run = Math.max(run, Math.min(1, (rows.length - k) * p)); adj[i] = run; });
     $('tests').tBodies[0].innerHTML = rows.map((r, i) => `<tr><td data-l="Prueba"><b>${r[0]}</b></td><td data-l="Qué mira">${r[1]}</td><td class="r num" data-l="Resultado">${r[2]}</td><td class="r num" data-l="p">${fp(r[3])}</td><td class="r num" data-l="p corregida">${fp(adj[i])}</td><td data-l="Veredicto">${adj[i] < 0.05 ? '<span class="tag hot">Sesgo probable</span>' : r[3] < 0.05 ? '<span class="tag hot" style="opacity:.75">Rareza, no sobrevive</span>' : '<span class="tag ok">Compatible con azar</span>'}</td></tr>`).join('');
     const surv = adj.filter(p => p < 0.05).length, raw = rows.filter(r => r[3] < 0.05).length;
     $('finding').textContent = surv ? `${surv} patrón${surv > 1 ? 'es' : ''} resiste${surv > 1 ? 'n' : ''} todas las pruebas` : `El historial tiene ${raw} rarezas, pero ninguna resiste la corrección estadística`;
-    $('findingTxt').textContent = 'El 5 lidera los reintegros del Gordo y el 1 casi no aparece. Son desviaciones reales, pero con 14 pruebas a la vez es normal encontrar alguna por casualidad, no se repiten entre las dos mitades de la historia y tampoco en los otros premios grandes.';
+    $('findingTxt').textContent = 'El 5 lidera los reintegros del Gordo y el 1 casi no aparece. Son desviaciones reales, pero con 19 pruebas a la vez es normal encontrar alguna por casualidad, no se repiten entre las dos mitades de la historia ni en los otros premios grandes, y los 3.587 números de la pedrea salen tal como daría un bombo justo.';
     $('mcTitle').textContent = `Reescribiendo la historia ${fi(mc.S)} veces`;
     $('mcTxt').textContent = `Simulamos ${fi(mc.S)} historias de ${E.gordos.length} sorteos limpios con la emisión de cada año. Cada barra es cuántas veces cada cifra acabó siendo el reintegro "más afortunado": todas rondan el 10 %, así que tener un favorito no significa nada. Que una cifra salga 32 veces o más pasa en el ${pc(mc.p.max, 0)} de las historias.`;
     const mx2 = Math.max(...mc.lead); $('lead').innerHTML = mc.lead.map((c, d) => `<div style="height:${c / mx2 * 100}%" title="${pc(c / mc.S)}"><span>${d}</span></div>`).join('');
@@ -195,11 +224,11 @@ function curiosos() {
 // ---------- ajustes ----------
 function wLabel() { const v = st.v; $('wl').textContent = v === 0 ? 'nada' : v < 40 ? 'poco' : v <= 60 ? 'lo justo según los datos' : v < 90 ? 'mucho' : 'todo'; }
 function syncSeg() { document.querySelectorAll('input[name=sty]').forEach(r => { r.checked = +r.value === st.v; }); }
-function refresh(spin) { const x = pickBest(); spin ? spinTo(x) : show(x); wLabel(); if (pfShown) portfolio(); }
+function refresh(spin) { const x = pickBest(); spin ? spinTo(x) : show(x); wLabel(); if (pfShown) portfolio(); cobrarTab(); }
 document.querySelectorAll('input[name=sty]').forEach(r => r.addEventListener('change', () => { st.v = +r.value; $('w').value = st.v; refresh(true); }));
 $('w').addEventListener('input', () => { st.v = +$('w').value; wLabel(); });
 $('w').addEventListener('change', () => { st.v = +$('w').value; syncSeg(); refresh(false); });
-$('srcAll').addEventListener('change', () => { st.src = $('srcAll').checked ? 'todo' : 'gordos'; refresh(false); });
+$('src').addEventListener('change', () => { st.src = $('src').value; refresh(false); });
 $('pop').addEventListener('change', () => { st.avoid = $('pop').checked; refresh(false); });
 $('bGo').addEventListener('click', () => {
   compute(); let x;
@@ -213,7 +242,7 @@ $('fs').addEventListener('click', () => {
 document.addEventListener('fullscreenchange', () => { $('fs').textContent = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa'; });
 
 // ---------- pestañas ----------
-const TABS = ['porque', 'comprobar', 'decimos', 'funciona', 'curiosos'];
+const TABS = ['porque', 'cobrar', 'comprobar', 'decimos', 'funciona', 'curiosos'];
 let pfShown = false;
 function select(id, focus) {
   if (!TABS.includes(id)) id = 'porque';
@@ -231,10 +260,10 @@ addEventListener('hashchange', () => { select(location.hash.slice(1)); if (TABS.
 // ---------- arranque ----------
 {
   const now = new Date(), y = now.getFullYear(), days = Math.round((new Date(y, 11, 22) - new Date(y, now.getMonth(), now.getDate())) / 864e5);
-  const base = '215 Gordos desde 1812 y 195 premios grandes desde 2011, analizados';
+  const base = '215 Gordos, 195 premios grandes y 3.587 números de la pedrea, analizados';
   $('sub').textContent = days > 1 ? `Sorteo del 22 de diciembre: faltan ${days} días · ${base}` : days === 1 ? `¡El sorteo es mañana! · ${base}` : days === 0 ? `¡Hoy es el sorteo! · ${base}` : base;
 }
 wLabel(); compute(); show(M.best); check(15640); select(location.hash.slice(1));
-curiosos();
+curiosos(); cobrarTab(); pedreaStatic();
 setTimeout(runBacktest, 120);
 }

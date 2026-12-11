@@ -42,6 +42,8 @@ function createEngine(DATA) {
     return { y, x, N, off: !!em, kind: 'gordo', prize: 1 };
   });
   const mayores = DATA.mayores.filter(r => r[1] !== 1).map(([y, prize, x]) => ({ y, x, N: DATA.emision[y] ? DATA.emision[y][0] : 100000, off: true, kind: 'mayor', prize }));
+  const pedrea = (DATA.pedrea || []).map(([y, x]) => ({ y, x, N: 100000, off: true, kind: 'pedrea', prize: 0 }));
+  const pedreaSet = {}; pedrea.forEach(d => { (pedreaSet[d.y] = pedreaSet[d.y] || new Set()).add(d.x); });
   const results = {}; // resultados completos por año (2011+)
   DATA.mayores.forEach(([y, p, x]) => { const r = results[y] = results[y] || { y, p4: [], p5: [] }; if (p === 1) r.p1 = x; else if (p === 2) r.p2 = x; else if (p === 3) r.p3 = x; else if (p === 4) r.p4.push(x); else r.p5.push(x); });
 
@@ -99,7 +101,7 @@ function createEngine(DATA) {
   }
 
   // ---------------- modelo de uso ----------------
-  const POOLS = { todo: gordos.concat(mayores), gordos };
+  const POOLS = { todo: gordos.concat(mayores, pedrea), mayores: gordos.concat(mayores), gordos };
   const fits = {};
   const getFit = src => fits[src] || (fits[src] = fit(POOLS[src]));
   function model(v, opts = {}) {
@@ -166,8 +168,45 @@ function createEngine(DATA) {
   }
   // tu número jugado cada año desde 2011 (sin pedrea: no hay datos)
   function history(x) {
-    return Object.values(results).sort((a, b) => a.y - b.y).map(r => { const L = prizesFor(x, r, false); return { y: r.y, prizes: L, eur: L.reduce((s, p) => s + p[1], 0) }; });
+    return Object.values(results).sort((a, b) => a.y - b.y).map(r => { const known = !!pedreaSet[r.y], L = prizesFor(x, r, known && pedreaSet[r.y].has(x)); return { y: r.y, prizes: L, eur: L.reduce((s, p) => s + p[1], 0), pedreaKnown: known }; });
   }
+
+  // ---------------- cobrar algo: premios pequeños ----------------
+  // Probabilidad exacta, con el bombo justo, de que un décimo cobre algo (cualquier premio)
+  const P_ANY_UNIFORM = (() => {
+    const r = { p1: 12345, p2: 50000, p3: 77777, p4: [1, 99999], p5: [2, 3, 4, 5, 6, 7, 8, 9] }; let w = 0;
+    for (let x = 0; x < 100000; x++) if (prizesFor(x, r, false).length) w++;
+    const f = w / 100000; return f + (1 - f) * PPED;
+  })();
+  const CATS = [ // probabilidad de cada tipo de premio para un décimo (bombo justo)
+    ['Reintegro', 9999 / 1e5, 20], ['Dos últimas cifras de 1.º, 2.º o 3.º', 2997 / 1e5, 100], ['Pedrea', 1794 / 1e5, 100],
+    ['Centenas de 1.º, 2.º, 3.º y cuartos', 495 / 1e5, 100], ['Del Gordo a los quintos', 13 / 1e5, 6000], ['Aproximaciones', 6 / 1e5, 960]];
+  // Índice relativo de "cobrar algo" según el modelo: combina extracción directa, centena, terminación y reintegro
+  function cobrar(M) {
+    const prob = M.prob, hund = new Float64Array(1000);
+    for (let x = 0; x < 100000; x++) hund[Math.floor(x / 100)] += prob[x];
+    const p0 = M.p[0], P2 = M.P2;
+    const A = x => { const ph = hund[Math.floor(x / 100)] - prob[x], ap = prob[(x + 1) % 100000] + prob[(x + 99999) % 100000];
+      return 1 - (1 - p0[x % 10]) * (1 - P2[x % 100]) ** 2 * (1 - 5 * ph) * (1 - 1807 * prob[x]) * (1 - 3 * ap); };
+    const base = 1 - 0.9 * 0.99 ** 2 * (1 - 5 * 99e-5) * (1 - 1807e-5) * (1 - 6e-5);
+    let best = 0, bv = -1; for (let x = 0; x < 100000; x++) { if (prob[x] === 0) continue; const v = A(x); if (v > bv) { bv = v; best = x; } }
+    return { best, pAny: x => P_ANY_UNIFORM * A(x) / base, pExtract: x => 1807 * prob[x] };
+  }
+  // ¿La pedrea de un año predice la del siguiente? Entrena con todo lo anterior y mira los ~1.806 números extraídos
+  function backtestPedrea() {
+    const pool = POOLS.todo, years = Object.keys(pedreaSet).map(Number).sort();
+    return years.map(t => {
+      const F = fit(pool.filter(d => d.y < t)), pr = predict(F, 50), q = fullProbs(pr, 100000, false);
+      const sorted = Float64Array.from(q).sort(), thr = sorted[Math.floor(0.9 * 100000)];
+      const ext = pool.filter(d => d.y === t).map(d => d.x); let hits = 0, ll = 0;
+      ext.forEach(x => { if (q[x] > thr) hits++; ll += Math.log(q[x] * 100000); });
+      let above = 0; for (let x = 0; x < 100000; x++) if (q[x] > thr) above++;
+      const pTop = above / 100000, n = ext.length;
+      return { y: t, n, hits, exp: n * pTop, pTop, p: binomUpper(hits, n, pTop), gm: Math.exp(ll / n), trainedOn: F.T };
+    });
+  }
+  const pedPos = pedrea.length ? [0, 1, 2, 3, 4].map(k => posStats(pedrea, k)) : [];
+  const pedDigits = Object.keys(pedreaSet).map(Number).sort().map(y => { const c = Array(10).fill(0); pedreaSet[y].forEach(x => c[x % 10]++); return { y, c, n: pedreaSet[y].size }; });
 
   // ---------------- pruebas clásicas sobre los Gordos ----------------
   const X = GX, T = X.length;
@@ -218,12 +257,12 @@ function createEngine(DATA) {
   // ---------------- backtesting: predecir cada año con lo anterior ----------------
   function backtest(opts = {}) {
     const from = opts.from || 1900, src = opts.src || 'todo', pool = POOLS[src];
-    const years = [...new Set(pool.filter(d => d.y >= from).map(d => d.y))].sort((a, b) => a - b);
+    const years = [...new Set(pool.filter(d => d.y >= from && d.kind !== 'pedrea').map(d => d.y))].sort((a, b) => a - b);
     const items = []; let yi = 0;
     function step(nYears) {
       for (let s = 0; s < nYears && yi < years.length; s++, yi++) {
         const t = years[yi], F = fit(pool.filter(d => d.y < t)), pr = predict(F, 50);
-        const tests = pool.filter(d => d.y === t), Ns = [...new Set(tests.map(d => d.N))];
+        const tests = pool.filter(d => d.y === t && d.kind !== 'pedrea'), Ns = [...new Set(tests.map(d => d.N))];
         const cache = {};
         for (const N of Ns) { const q = new Float64Array(N); let Z = 0; for (let x = 0; x < N; x++) { q[x] = pr.P3[x % 1000] * pr.p[3][digit(x, 3)] * pr.p[4][digit(x, 4)]; Z += q[x]; } cache[N] = { q, Z }; }
         const top1 = pr.p[0].indexOf(Math.max(...pr.p[0]));
@@ -245,7 +284,7 @@ function createEngine(DATA) {
   }
 
   return {
-    gordos, mayores, results, PREMIOS, GPOS, tests, repeats, zeros2, max2, gn2, gn3, rep,
+    gordos, mayores, pedrea, pedreaSet, pedPos, pedDigits, CATS, P_ANY_UNIFORM, cobrar, backtestPedrea, results, PREMIOS, GPOS, tests, repeats, zeros2, max2, gn2, gn3, rep,
     model, evaluate, portfolio, history, prizesFor, popular, monteCarlo, backtest, getFit,
     never2: gn2.map((c, i) => c ? -1 : i).filter(i => i >= 0), chi2p
   };

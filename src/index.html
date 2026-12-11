@@ -75,7 +75,7 @@ button:focus-visible,input:focus-visible,[role=tab]:focus-visible{outline:3px so
     <div class="top">
       <div>
         <h1>El Gordo 2026, por estadística</h1>
-        <p class="sub" id="sub">215 Gordos desde 1812 y 195 premios grandes desde 2011, analizados</p>
+        <p class="sub" id="sub">215 Gordos, 195 premios grandes y 3.587 números de la pedrea, analizados</p>
       </div>
       <button class="ghost" id="fs" type="button">Pantalla completa</button>
     </div>
@@ -117,6 +117,7 @@ button:focus-visible,input:focus-visible,[role=tab]:focus-visible{outline:3px so
 </style>
 <nav class="tabs" aria-label="Secciones"><div class="wrap" role="tablist">
   <button role="tab" id="t-porque" aria-controls="porque" aria-selected="true">Por qué este número</button>
+  <button role="tab" id="t-cobrar" aria-controls="cobrar" aria-selected="false">Para cobrar algo</button>
   <button role="tab" id="t-comprobar" aria-controls="comprobar" aria-selected="false">Comprobar mi número</button>
   <button role="tab" id="t-decimos" aria-controls="decimos" aria-selected="false">Varios décimos</button>
   <button role="tab" id="t-funciona" aria-controls="funciona" aria-selected="false">¿Funciona de verdad?</button>
@@ -131,6 +132,60 @@ button:focus-visible,input:focus-visible,[role=tab]:focus-visible{outline:3px so
     <h3 style="margin-top:32px">Si preferís elegir solo la terminación</h3>
     <div class="chips" id="terms"></div>
     <p class="note">Esto es un juego con matemáticas de verdad, no un truco. En la pestaña <a href="#funciona">¿Funciona de verdad?</a> ponemos el modelo a prueba con los sorteos reales.</p>
+  </div>
+</section>
+
+<style>
+.sballs{display:flex;gap:8px;margin:14px 0 8px}
+.sballs span{width:clamp(48px,9vw,68px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font:700 clamp(26px,5vw,38px)/1 "Zilla Slab",serif;color:#3a210c;background:radial-gradient(circle at 34% 28%,#fff3d1 0%,#f0cd85 22%,var(--box) 48%,#b9863c 85%);box-shadow:0 6px 0 -2px rgba(0,0,0,.22)}
+.cat{display:grid;grid-template-columns:minmax(0,1fr) 4.6em 6.6em;gap:4px 12px;align-items:center;font-size:15px;padding:6px 0;border-bottom:1px solid var(--line)}
+.cat .tr{grid-column:1/-1;height:10px;background:var(--panel);border-radius:5px;overflow:hidden}
+.cat .tr i{display:block;height:100%;background:var(--box);border-radius:5px}
+.cat b,.cat em{text-align:right;font-style:normal}
+.cat em{color:var(--mut)}
+.dd{display:grid;grid-template-columns:2em minmax(0,1fr) 7.5em;gap:10px;align-items:center;font-size:15px}
+.dtrack{position:relative;height:22px;border-bottom:1px solid var(--line)}
+.dtrack i{position:absolute;top:5px;width:12px;height:12px;border-radius:50%;transform:translateX(-6px)}
+.dtrack .a{background:var(--box);border:2px solid #9a6a2a}.dtrack .b{background:var(--red)}
+.dtrack s{position:absolute;top:10px;height:2px;background:var(--line);text-decoration:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mut);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:5px}
+</style>
+<section class="band" role="tabpanel" id="cobrar" aria-labelledby="t-cobrar" hidden>
+  <div class="wrap">
+    <h2>Para cobrar algo: los premios pequeños</h2>
+    <p class="lead2 mut">Cuando los niños cantan "mil euros" es por billete entero: a un décimo de 20 € le tocan 100 €. Con un décimo cualquiera hay un <b id="pAnyTxt">14,0 %</b> de cobrar algo, casi siempre el reintegro.</p>
+    <div class="two">
+      <div>
+        <h3>De dónde sale ese 14 %</h3>
+        <p class="mut" style="margin:.3rem 0 8px;font-size:14px">Probabilidad de cada premio para un décimo y lo que paga. Un número puede cobrar varios a la vez.</p>
+        <div id="cats"></div>
+      </div>
+      <div>
+        <h3>El número con más opciones de cobrar algo</h3>
+        <div class="sballs" id="cbBalls"></div>
+        <p id="cbTxt"></p>
+        <ul id="cbWhy" style="padding-left:1.1em;margin:.5rem 0 14px;display:grid;gap:6px"></ul>
+        <button class="prim" id="cbShow" type="button">Verlo en las bolas</button>
+      </div>
+    </div>
+    <h3 style="margin-top:34px">¿Se puede predecir la pedrea?</h3>
+    <p class="mut" style="margin:.3rem 0 0;font-size:15px;max-width:72ch">Tenemos los 1.794 números de la pedrea de 2024 y de 2025. El modelo aprende con todo lo anterior a cada año, marca su 10 % de números favoritos y miramos cuántos de los extraídos ese año cayeron ahí.</p>
+    <div class="rows" id="pedBt"><p class="mut">Calculando…</p></div>
+    <div class="two">
+      <div>
+        <h3>Terminaciones de la pedrea, 2024 frente a 2025</h3>
+        <p class="mut" style="margin:.3rem 0 0;font-size:14px">Si alguna bola saliera más, destacaría los dos años. Eje de 8 % a 12 %.</p>
+        <div class="rows" id="pedDd"></div>
+        <div class="legend"><span><i style="background:var(--box)"></i>2024</span><span><i style="background:var(--red)"></i>2025</span></div>
+      </div>
+      <div>
+        <h3>¿Es justo el bombo?</h3>
+        <p class="mut" style="margin:.3rem 0 0;font-size:14px">Prueba χ² sobre los 3.587 números de la pedrea, cifra a cifra. Valores p altos significan que todo cuadra con un bombo justo.</p>
+        <div class="rows" id="pedChi"></div>
+      </div>
+    </div>
+    <p class="note">Conclusión: para cobrar algo da igual el número. Lo que de verdad cambia vuestras opciones es cuántos décimos compráis y que tengan terminaciones distintas (pestaña "Varios décimos").</p>
   </div>
 </section>
 
@@ -265,11 +320,16 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
     <div class="adv">
       <div><label for="w">Cuánto pesa el historial: <span id="wl"></span></label><input id="w" type="range" min="0" max="100" step="1" value="50"><div class="rl"><span>Azar puro</span><span>Lo que dicen los datos</span><span>Fe ciega</span></div></div>
       <div style="display:grid;gap:12px;align-content:start">
-        <label class="ck"><input id="srcAll" type="checkbox" checked> Usar también los premios grandes de 2011 a 2025</label>
+        <label for="src">Datos que usa el modelo</label>
+        <select id="src" style="font:16px Inter,sans-serif;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px">
+          <option value="todo" selected>Todo: Gordos, premios grandes y pedrea (4.000 números)</option>
+          <option value="mayores">Gordos y premios grandes</option>
+          <option value="gordos">Solo los Gordos</option>
+        </select>
         <label class="ck"><input id="pop" type="checkbox"> Evitar números muy pedidos (fechas, capicúas, antiguos Gordos)</label>
       </div>
     </div>
-    <h3 style="margin-top:34px">Catorce pruebas sobre los Gordos</h3>
+    <h3 style="margin-top:34px">Diecinueve pruebas sobre el bombo</h3>
     <p class="mut" style="margin:.3rem 0 14px;font-size:15px">Cada valor p se corrige por comparaciones múltiples (Holm): con tantas pruebas, alguna rareza sale siempre por suerte.</p>
     <div class="scroll"><table class="stack" id="tests"><thead><tr><th>Prueba</th><th>Qué mira</th><th class="r">Resultado</th><th class="r">p</th><th class="r">p corregida</th><th>Veredicto</th></tr></thead><tbody></tbody></table></div>
     <div class="two">
@@ -289,7 +349,7 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
     <div class="lead" id="lead"></div>
     <h3 style="margin-top:20px">Cómo decide el motor</h3>
     <div class="steps">
-      <div><b>Datos limpios.</b><p>215 Gordos desde 1812 (falta el segundo de 1837) y los 13 premios grandes de cada año de 2011 a 2025, contrastados con las cifras oficiales.</p></div>
+      <div><b>Datos limpios.</b><p>215 Gordos desde 1812 (falta el segundo de 1837), los 13 premios grandes de cada año de 2011 a 2025 y la pedrea completa de 2024 y 2025, contrastados con las cifras oficiales.</p></div>
       <div><b>Números en juego.</b><p>Cada sorteo se pondera por su emisión oficial (de 12.000 números en 1832 a 100.000 hoy). Antes de 1926 se estima, y las cifras altas solo se analizan con emisión oficial.</p></div>
       <div><b>Bayes empírico.</b><p>Cada cifra tiene una tasa con prior Gamma-Poisson; los datos deciden cuánto alejarse del 10 %. Las terminaciones de 2 y 3 cifras usan una Dirichlet jerárquica.</p></div>
       <div><b>Validación.</b><p>Backtesting año a año, réplica en premios que el modelo no usó para formar sus hipótesis, pruebas χ², KS, rachas y 20.000 historias simuladas.</p></div>
@@ -297,7 +357,7 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
       <div><b>Dinero.</b><p>El sorteo reparte el 70 %: de media vuelven 14 € por cada décimo de 20 €, elijáis el número que elijáis.</p></div>
     </div>
     <details><summary>Ver los 215 Gordos usados</summary><div class="gordos" id="gordos"></div></details>
-    <p class="src mut">Datos: Gordos 1812–2021 de <a href="https://theobjective.com/loterias/loteria-navidad/2022-12-01/premios-loteria-navidad/">The Objective</a> (1969 corregido a 59536); premios 2011–2025 de <a href="https://lotocrack.com/historico-de-resultados/loteria-de-navidad/resultados-2025/">Lotocrack</a>; emisión por año y tabla de premios del <a href="https://www.loteriasyapuestas.es/f/loterias/documentos/Loter%C3%ADa%20Nacional/Dossier%20de%20prensa/DOSSIER-NAVIDAD-2026.pdf">dossier oficial de SELAE 2026</a>. Es un juego: ninguna estadística cambia la probabilidad de un sorteo justo.</p>
+    <p class="src mut">Datos: Gordos 1812–2021 de <a href="https://theobjective.com/loterias/loteria-navidad/2022-12-01/premios-loteria-navidad/">The Objective</a> (1969 corregido a 59536); premios 2011–2025 y pedrea 2024–2025 de <a href="https://lotocrack.com/historico-de-resultados/loteria-de-navidad/resultados-2025/">Lotocrack</a>; emisión por año y tabla de premios del <a href="https://www.loteriasyapuestas.es/f/loterias/documentos/Loter%C3%ADa%20Nacional/Dossier%20de%20prensa/DOSSIER-NAVIDAD-2026.pdf">dossier oficial de SELAE 2026</a>. Es un juego: ninguna estadística cambia la probabilidad de un sorteo justo.</p>
   </div>
 </section>
 

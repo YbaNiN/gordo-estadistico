@@ -9,6 +9,7 @@ rows = lambda f: list(csv.DictReader(open(ROOT / 'data' / f, encoding='utf-8')))
 data = {
     'gordos': [[int(r['anio']), int(r['numero'])] for r in rows('gordos_1812_2025.csv')],
     'mayores': [[int(r['anio']), int(r['premio']), int(r['numero'])] for r in rows('premios_mayores_2011_2025.csv')],
+    'pedrea': [[int(r['anio']), int(r['numero'])] for r in rows('pedrea_2024_2025.csv')],
     'emision': {r['anio']: [int(n) for n in r['numeros'].split('|')] for r in rows('emision_oficial.csv')},
 }
 tpl = (ROOT / 'src' / 'index.html').read_text(encoding='utf-8')

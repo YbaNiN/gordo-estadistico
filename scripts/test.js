@@ -48,3 +48,12 @@ console.log('cartera 10', pf.map(x => String(x).padStart(5, '0')).join(' '), ev1
 console.log('backtest', JSON.stringify({ ...S, cum: undefined }));
 console.log('réplica', JSON.stringify(E.rep));
 console.log('pos', E.getFit('todo').POS.map(P => [P.k, P.used, P.p.toFixed(3), Math.exp(P.la).toFixed(0)].join(':')).join(' '));
+
+// 6. Pedrea y "cobrar algo"
+assert.strictEqual(E.pedrea.length, 3587, 'pedrea 2024 (1794) + 2025 (1793)');
+assert(Math.abs(E.P_ANY_UNIFORM - exact) < 1e-9);
+const CU = E.cobrar(E.model(0)); assert(Math.abs(CU.pAny(12345) - E.P_ANY_UNIFORM) < 0.002, 'cobrar algo uniforme ≈ exacta: ' + CU.pAny(12345));
+const C = E.cobrar(M), bp = E.backtestPedrea();
+console.log('cobrar: mejor', String(C.best).padStart(5, '0'), (C.pAny(C.best) * 100).toFixed(3) + '%', 'base', (E.P_ANY_UNIFORM * 100).toFixed(3) + '%');
+console.log('backtest pedrea', JSON.stringify(bp));
+console.log('pedrea chi', E.pedPos.map(P => P.p.toFixed(3)).join(' '));

@@ -10,6 +10,7 @@ Es una sola página web (`index.html`), sin servidor ni dependencias. Se abre co
 | --- | --- |
 | **Sacar el número** | Cinco bolas de boj giran y se paran en el número que el modelo puntúa más alto. Tiene tres estilos: azar puro, equilibrado y rachas. |
 | **Por qué este número** | Explica en lenguaje llano qué datos han pesado en la elección. |
+| **Para cobrar algo** | Desglosa el 14,0 % de opciones de cobrar algo con un décimo (reintegro, terminaciones, pedrea, centenas…), propone el número con más opciones según el modelo y comprueba si la pedrea de un año predice la del siguiente. |
 | **Comprobar mi número** | Dice qué puesto ocupa cualquier número entre los 100.000 y cuánto habría ganado jugándolo cada año desde 2011, con los premios reales. |
 | **Varios décimos** | Reparte N décimos para cubrir más premios y lo compara, simulando el sorteo completo con la tabla oficial de 2026, con comprar N décimos del mismo número o números al azar. |
 | **¿Funciona de verdad?** | Backtesting: para cada año desde 1900 el modelo solo ve los sorteos anteriores y tiene que puntuar lo que salió. También comprueba en otros premios las "rachas" que se ven en los Gordos. |
@@ -19,11 +20,13 @@ Es una sola página web (`index.html`), sin servidor ni dependencias. Se abre co
 
 En 307 predicciones reales (127 Gordos desde 1900 y 180 premios grandes desde 2011), el modelo **no acierta más que el azar**: 34 reintegros acertados frente a ~31 esperados, con p = 0,90. Las rachas famosas, como que el 5 es el reintegro que más se repite o la racha reciente de los números del 70.000, tampoco se repiten en los otros premios. El bombo no tiene memoria.
 
+Con la pedrea completa de 2024 y 2025 (3.587 números), el bombo pasa todas las pruebas de uniformidad (todas las p > 0,37). El 10 % de números favoritos del modelo recogió 177 y 174 de los números extraídos, cuando por azar se esperaban 181. El mejor número "para cobrar algo" tiene un 14,05 %, frente al 14,01 % de cualquier otro.
+
 Donde la estadística sí ayuda es en **repartir los décimos**. Con 10 décimos de terminaciones distintas se cobra algo el 100 % de las veces, frente al 14 % si los 10 son del mismo número. La media es la misma en ambos casos, 14 € por décimo de 20 €.
 
 ## Cómo funciona el motor (`src/engine.js`)
 
-1. **Datos** (`data/`): los 215 Gordos desde 1812, los 13 premios grandes de cada año entre 2011 y 2025, y la emisión oficial de números de cada año (de 12.000 en 1832 a 100.000 hoy).
+1. **Datos** (`data/`): los 215 Gordos desde 1812, los 13 premios grandes de cada año entre 2011 y 2025, la pedrea completa de 2024 y 2025 (1.794 números por año) y la emisión oficial de números de cada año (de 12.000 en 1832 a 100.000 hoy). Todos los números salen del mismo bombo, así que todos informan sobre si alguna bola sale más.
 2. **Exposición**: cada sorteo se pondera por cuántos números había en juego. Sin esto, las cifras altas parecen "gafadas" cuando simplemente no existían.
 3. **Bayes empírico Gamma-Poisson** por cada posición de cifra: los propios datos deciden cuánto alejarse del 10 % uniforme.
 4. **Dirichlet jerárquica** para las terminaciones de 2 y 3 cifras, centrada en el producto de las cifras sueltas.
@@ -38,7 +41,7 @@ python3 scripts/build.py   # junta src/ y data/ en index.html
 node scripts/test.js       # pruebas del motor (datos, premios, modelo, cartera, backtest)
 ```
 
-Para actualizar después del sorteo, añade el nuevo Gordo a `data/gordos_1812_2025.csv` y los 13 premios a `data/premios_mayores_2011_2025.csv`, y vuelve a construir.
+Para actualizar después del sorteo, añade el nuevo Gordo a `data/gordos_1812_2025.csv`, los 13 premios a `data/premios_mayores_2011_2025.csv` y la pedrea a `data/pedrea_2024_2025.csv`, y vuelve a construir.
 
 ### Publicarlo en GitHub Pages
 
@@ -47,10 +50,10 @@ Settings → Pages → *Deploy from a branch* → rama `main`, carpeta `/ (root)
 ## Fuentes
 
 - Gordos 1812–2021: [The Objective](https://theobjective.com/loterias/loteria-navidad/2022-12-01/premios-loteria-navidad/), con el de 1969 corregido a 59536. Gordos de 2022 a 2025: prensa nacional.
-- Premios grandes 2011–2025: [Lotocrack](https://lotocrack.com/historico-de-resultados/loteria-de-navidad/resultados-2025/).
+- Premios grandes 2011–2025 y pedrea 2024–2025: [Lotocrack](https://lotocrack.com/historico-de-resultados/loteria-de-navidad/resultados-2025/).
 - Emisión por año y programa de premios: [dossier oficial de SELAE, Navidad 2026](https://www.loteriasyapuestas.es/f/loterias/documentos/Loter%C3%ADa%20Nacional/Dossier%20de%20prensa/DOSSIER-NAVIDAD-2026.pdf).
 
-Falta el segundo Gordo de 1837, que no aparece en las fuentes consultadas.
+Falta el segundo Gordo de 1837, que no aparece en las fuentes consultadas. En la pedrea de 2025 la fuente repite un número (78687), así que quedan 1.793.
 
 ## Aviso
 
