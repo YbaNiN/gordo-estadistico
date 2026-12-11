@@ -10,11 +10,12 @@ const fp = p => p < 0.001 ? '< 0,001' : fd(p, 3);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const POSN = ['unidades', 'decenas', 'centenas', 'millares', 'decenas de millar'];
-const st = { v: 50, src: 'todo', avoid: false };
+const AJ = E.ajuste, HALF = AJ ? AJ.half : 10;
+const st = { v: 50, src: 'todo', avoid: false, expert: true };
 let C = null;
 let M = null, cur = 0, spinning = false, revealed = false;
 
-function compute() { M = E.model(st.v, { src: st.src, avoid: st.avoid }); C = null; }
+function compute() { M = E.model(st.v, { src: st.src, avoid: st.avoid, expert: st.expert && st.v === 50, half: st.expert && st.v === 50 ? HALF : 0 }); C = null; }
 
 // ---------- bolas ----------
 $('balls').innerHTML = [0, 1, 2, 3, 4].map(i => `<div class="ball" id="b${i}"><div class="sph"><b>0</b></div><div class="meter" title="La raya blanca es el 10 % del azar"><i></i><u></u></div><span class="pct num">10,0 %</span><small>${POSN[4 - i]}</small></div>`).join('');
@@ -51,7 +52,9 @@ function why(x) {
     $('whyLead').textContent = 'Con el estilo "Azar puro" el historial no cuenta: todos los números tienen 1 entre 100.000 y este ha salido de un bombo virtual sin trucos.';
     cards = [{ big: '1 / 100.000', h: 'Sorteo limpio', p: 'Así funciona el bombo de verdad: cada número tiene exactamente la misma probabilidad.' }];
   } else {
-    $('whyLead').textContent = `Según el modelo tiene 1 posibilidad entre ${fi(1 / prob)}, ${fd(prob * 1e5, 2)} veces la del azar. Es una ventaja pequeña, y en la pestaña "¿Funciona de verdad?" veréis que no se confirma al probarla.` + (E.popular(x) ? ` Ojo: ${E.popular(x)}, de los que suelen agotarse pronto.` : '');
+    $('whyLead').textContent = (st.expert && st.v === 50
+      ? `Es el favorito del modelo experto, pero por un pelo: 1 entre ${fi(1 / prob)}, casi lo mismo que cualquier número. Con 4.000 números analizados, el experto da más de un 99 % de probabilidad a que el bombo sea justo y casi no se separa del azar. Estos son los datos que lo inclinan:`
+      : `Según el modelo tiene 1 posibilidad entre ${fi(1 / prob)}, ${fd(prob * 1e5, 2)} veces la del azar. Es una ventaja pequeña, y en la pestaña "¿Funciona de verdad?" veréis que no se confirma al probarla.`) + (E.popular(x) ? ` Ojo: ${E.popular(x)}, de los que suelen agotarse pronto.` : '');
     const y3 = E.gordos.filter(d => d.x % 1000 === t3).map(d => d.y), y2 = E.gordos.filter(d => d.x % 100 === t2).map(d => d.y);
     const P4 = M.F.POS[4];
     cards = [
@@ -85,10 +88,39 @@ function pedreaStatic() {
   $('pedChi').innerHTML = E.pedPos.map((P, k) => `<div class="rr"><span>${POSN[k][0].toUpperCase() + POSN[k].slice(1)}</span><div class="track"><div class="bar" style="width:${P.p * 100}%;background:var(--ok)"></div><div class="exp" style="left:5%;background:var(--hot)"></div></div><span class="num" style="text-align:right">p = ${fp(P.p)}</span></div>`).join('') + '<p class="mut" style="font-size:13px;margin:4px 0 0">La raya roja marca p = 0,05: por debajo habría sospecha de sesgo.</p>';
 }
 function pedreaBacktest() {
-  const R = E.backtestPedrea();
+  const R = E.backtestPedrea({ expert: true, half: HALF });
   $('pedBt').innerHTML = R.map(r => { const sd = Math.sqrt(r.n * r.pTop * (1 - r.pTop)), mx = r.exp * 1.5, lo = r.exp - 1.96 * sd, hi = r.exp + 1.96 * sd;
     return `<div class="rr"><span>Pedrea ${r.y}: ${fi(r.n)} números</span><div class="track"><div class="band95" style="left:${lo / mx * 100}%;width:${(hi - lo) / mx * 100}%"></div><div class="bar" style="width:${r.hits / mx * 100}%"></div><div class="exp" style="left:${r.exp / mx * 100}%"></div></div><span class="num" style="text-align:right">${r.hits} / ${fi(r.exp)}</span></div>`; }).join('') +
     `<p class="mut" style="font-size:14px;margin:6px 0 0">Barra: números extraídos que estaban entre los favoritos del modelo; raya: lo que daría elegir al azar; franja verde: lo normal por suerte. ${R.every(r => r.hits <= r.exp + 1.96 * Math.sqrt(r.n * 0.09)) ? 'Los dos años, el modelo acierta lo mismo que el azar.' : ''}</p>`;
+}
+
+// ---------- sacarle partido ----------
+function partido() {
+  const F = E.getFit('todo', HALF), w0 = Math.min(...F.POS.map(P => P.w0)), O = E.overlap, MO = E.money;
+  const res = AJ ? AJ.resultados : [], ex = res.find(r => r.id === (AJ && AJ.elegido)) || res[0];
+  const ed = E.edge(cur, { half: HALF });
+  $('exTitle').textContent = `Lo que dice el experto: el bombo es justo (${pc(w0, 1)})`;
+  $('exLead').textContent = `Ningún modelo gana al azar cuando se prueba con sorteos que no ha visto. El mejor es el que mejor sabe cuándo no fiarse de las rachas, y por eso el programa usa ese. Que el ${pad(cur)} tenga una ventaja real tiene una probabilidad del ${pc(ed.pBetter, 1)}. Lo que sí está en vuestra mano es cómo jugáis:`;
+  $('exKpis').innerHTML = [
+    [pc(w0, 1), 'de probabilidad de que el bombo sea justo, con 4.000 números'],
+    O ? [`${O.k} / ${fd(O.exp, 1)}`, `números que salieron en ${O.years[0]} y en ${O.years[1]}, frente a los esperados: no hay bolas "pesadas"`] : null,
+    ex ? [`${ex.lift >= 1 ? '+' : '−'}${fd(Math.abs(ex.lift - 1) * 100, 2)} %`, 'ventaja del mejor modelo en sorteos que no había visto'] : null,
+    [`+${fi((MO.breakEven - 1) * 100)} %`, 'de ventaja haría falta para no perder dinero de media']].filter(Boolean).map(([b, t]) => `<div class="kpi"><b class="num">${b}</b><span>${t}</span></div>`).join('');
+  const tips = [
+    ['100 %', 'Repartid las terminaciones', 'Con 10 décimos que acaben en cifras distintas, el reintegro está asegurado. Con 10 del mismo número, solo se cobra un 14 % de las veces.'],
+    [pc(MO.ret, 1), 'Comprad a 20 €', `Es lo que vuelve de media de cada décimo, ya descontado Hacienda. Con 2 € de recargo, en peñas o participaciones, baja al ${pc(MO.recargo(2), 1)}.`],
+    [`${fi(MO.netP1)} €`, 'Contad con Hacienda', `Es lo que queda del Gordo: los premios pagan un 20 % de lo que pase de 40.000 € por décimo. Por eso el valor medio real de un décimo es ${fd(MO.net, 2)} €, no 14 €.`],
+    ['0 €', 'El presupuesto "óptimo"', 'El criterio de Kelly dice cuánto apostar para hacer crecer el dinero, y con valor esperado negativo la respuesta es nada. Jugad lo que valga la ilusión, no más.'],
+    [ex ? `−${fi((1 - (res.find(r => r.id === 'rachas') || ex).lift) * 100)} %` : '—', 'No persigáis rachas', 'Es lo que pierde el estilo "Rachas" en la validación: de tanto fiarse del pasado, descarta números que luego salen.'],
+    ['1 / 10', 'Jugad en grupo', 'Si diez personas compran un décimo cada una, con terminaciones distintas, y lo comparten todo, el reintegro está asegurado y nadie se queda fuera si toca.']];
+  $('tips').innerHTML = tips.map(([n, h, p]) => `<div class="tip"><b class="n num">${n}</b><h3>${h}</h3><p>${p}</p></div>`).join('');
+  const srcs = [['gordos', 'Solo los 215 Gordos'], ['mayores', '+ 180 premios grandes'], ['todo', '+ 3.587 de la pedrea']];
+  $('sure').innerHTML = srcs.map(([k, t]) => { const G = E.getFit(k), m = Math.min(...G.POS.map(P => P.w0)); return `<div class="sure"><span>${t}</span><div class="tr"><i style="width:${m * 100}%"></i></div><b class="num" style="text-align:right">${pc(m, 1)}</b></div>`; }).join('');
+  if (res.length) {
+    const rows = res.concat([{ id: 'azar', label: 'Azar puro', lift: 1, z: 0 }]).sort((a, b) => b.lift - a.lift);
+    $('cvTxt').textContent = `Cada año de 2011 a 2025 se predijo solo con los anteriores: ${fi(res[0].n)} números en total. Ventaja real: cuánto más probable hizo el modelo, de media, lo que luego salió.`;
+    $('cv').tBodies[0].innerHTML = rows.map(r => `<tr class="${r.id === AJ.elegido ? 'me' : ''}"><td data-l="Modelo">${esc(r.label)}${r.id === AJ.elegido ? ' · el que usa el programa' : ''}</td><td class="r num" data-l="Ventaja real">${r.lift >= 1 ? '+' : '−'}${fd(Math.abs(r.lift - 1) * 100, 2)} %</td><td class="r num" data-l="z">${fd(r.z, 1)}</td></tr>`).join('');
+  }
 }
 
 // ---------- comprobar ----------
@@ -149,7 +181,7 @@ $('bPf').addEventListener('click', portfolio);
 // ---------- ¿funciona? ----------
 let btDone = false;
 function runBacktest() {
-  const bt = E.backtest({ from: 1900, src: 'todo' });
+  const bt = E.backtest({ from: 1900, src: 'todo', expert: true, half: HALF });
   const tick = () => { const f = bt.step(4); $('btProg').firstElementChild.style.width = f * 100 + '%'; if (f < 1) setTimeout(tick, 0); else { btDone = true; renderBacktest(bt.summary(), bt.items); setTimeout(pedreaBacktest, 30); } };
   tick();
 }
@@ -222,12 +254,12 @@ function curiosos() {
 }
 
 // ---------- ajustes ----------
-function wLabel() { const v = st.v; $('wl').textContent = v === 0 ? 'nada' : v < 40 ? 'poco' : v <= 60 ? 'lo justo según los datos' : v < 90 ? 'mucho' : 'todo'; }
+function wLabel() { const v = st.v; $('wl').textContent = st.expert && v === 50 ? 'modelo experto' : v === 0 ? 'nada' : v < 40 ? 'poco' : v <= 60 ? 'lo justo según los datos' : v < 90 ? 'mucho' : 'todo'; }
 function syncSeg() { document.querySelectorAll('input[name=sty]').forEach(r => { r.checked = +r.value === st.v; }); }
-function refresh(spin) { const x = pickBest(); spin ? spinTo(x) : show(x); wLabel(); if (pfShown) portfolio(); cobrarTab(); }
-document.querySelectorAll('input[name=sty]').forEach(r => r.addEventListener('change', () => { st.v = +r.value; $('w').value = st.v; refresh(true); }));
+function refresh(spin) { const x = pickBest(); spin ? spinTo(x) : show(x); wLabel(); if (pfShown) portfolio(); cobrarTab(); partido(); }
+document.querySelectorAll('input[name=sty]').forEach(r => r.addEventListener('change', () => { st.v = +r.value; st.expert = st.v === 50; $('w').value = st.v; revealed = false; refresh(true); revealed = true; }));
 $('w').addEventListener('input', () => { st.v = +$('w').value; wLabel(); });
-$('w').addEventListener('change', () => { st.v = +$('w').value; syncSeg(); refresh(false); });
+$('w').addEventListener('change', () => { st.v = +$('w').value; st.expert = false; syncSeg(); refresh(false); });
 $('src').addEventListener('change', () => { st.src = $('src').value; refresh(false); });
 $('pop').addEventListener('change', () => { st.avoid = $('pop').checked; refresh(false); });
 $('bGo').addEventListener('click', () => {
@@ -242,7 +274,7 @@ $('fs').addEventListener('click', () => {
 document.addEventListener('fullscreenchange', () => { $('fs').textContent = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa'; });
 
 // ---------- pestañas ----------
-const TABS = ['porque', 'cobrar', 'comprobar', 'decimos', 'funciona', 'curiosos'];
+const TABS = ['porque', 'cobrar', 'comprobar', 'decimos', 'partido', 'funciona', 'curiosos'];
 let pfShown = false;
 function select(id, focus) {
   if (!TABS.includes(id)) id = 'porque';
@@ -264,6 +296,6 @@ addEventListener('hashchange', () => { select(location.hash.slice(1)); if (TABS.
   $('sub').textContent = days > 1 ? `Sorteo del 22 de diciembre: faltan ${days} días · ${base}` : days === 1 ? `¡El sorteo es mañana! · ${base}` : days === 0 ? `¡Hoy es el sorteo! · ${base}` : base;
 }
 wLabel(); compute(); show(M.best); check(15640); select(location.hash.slice(1));
-curiosos(); cobrarTab(); pedreaStatic();
+curiosos(); cobrarTab(); pedreaStatic(); partido();
 setTimeout(runBacktest, 120);
 }

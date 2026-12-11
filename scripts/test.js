@@ -57,3 +57,14 @@ const C = E.cobrar(M), bp = E.backtestPedrea();
 console.log('cobrar: mejor', String(C.best).padStart(5, '0'), (C.pAny(C.best) * 100).toFixed(3) + '%', 'base', (E.P_ANY_UNIFORM * 100).toFixed(3) + '%');
 console.log('backtest pedrea', JSON.stringify(bp));
 console.log('pedrea chi', E.pedPos.map(P => P.p.toFixed(3)).join(' '));
+
+// 7. Modelo experto
+const FT = E.getFit('todo', 10);
+assert(FT.POS.every(P => P.w0 > 0.99), 'con todos los datos, cada cifra justa con > 99 %');
+assert(E.getFit('gordos').POS[0].w0 < 0.5, 'solo con Gordos el reintegro parece sesgado');
+assert(E.ajuste && E.ajuste.resultados.length === E.CANDIDATES.length, 'ajuste.json generado (node scripts/tune.js)');
+const ex = E.ajuste.resultados.find(r => r.id === E.ajuste.elegido);
+assert(Math.abs(ex.z) < 2, 'el modelo elegido no se distingue del azar fuera de muestra');
+assert(Math.abs(E.money.net - 13.09) < 0.005 && E.money.netP1 === 328000, 'impuestos: 13,09 € netos por décimo');
+const MX = E.model(50, { expert: true, half: 10 }); assert(Math.abs(MX.prob[MX.best] * 1e5 - 1) < 0.01, 'experto ≈ azar');
+console.log('experto: P(justo) por cifra', FT.POS.map(P => (P.w0 * 100).toFixed(2)).join(' '), '| validación', ex.label, ex.lift.toFixed(5), 'z', ex.z.toFixed(2));

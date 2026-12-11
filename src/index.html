@@ -84,7 +84,7 @@ button:focus-visible,input:focus-visible,[role=tab]:focus-visible{outline:3px so
       <button class="cta" id="bGo" type="button">Sacar el número</button>
       <div class="seg" role="radiogroup" aria-label="Estilo">
         <label><input type="radio" name="sty" value="0"><span>Azar puro</span></label>
-        <label><input type="radio" name="sty" value="50" checked><span>Equilibrado</span></label>
+        <label><input type="radio" name="sty" value="50" checked><span>Experto</span></label>
         <label><input type="radio" name="sty" value="85"><span>Rachas</span></label>
       </div>
     </div>
@@ -120,6 +120,7 @@ button:focus-visible,input:focus-visible,[role=tab]:focus-visible{outline:3px so
   <button role="tab" id="t-cobrar" aria-controls="cobrar" aria-selected="false">Para cobrar algo</button>
   <button role="tab" id="t-comprobar" aria-controls="comprobar" aria-selected="false">Comprobar mi número</button>
   <button role="tab" id="t-decimos" aria-controls="decimos" aria-selected="false">Varios décimos</button>
+  <button role="tab" id="t-partido" aria-controls="partido" aria-selected="false">Sacarle partido</button>
   <button role="tab" id="t-funciona" aria-controls="funciona" aria-selected="false">¿Funciona de verdad?</button>
   <button role="tab" id="t-curiosos" aria-controls="curiosos" aria-selected="false">Para curiosos</button>
 </div></nav>
@@ -253,6 +254,42 @@ button:focus-visible,input:focus-visible,[role=tab]:focus-visible{outline:3px so
 </section>
 
 <style>
+.tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21em),1fr));gap:16px;margin-top:18px}
+.tip{border:1px solid var(--line);border-radius:16px;padding:18px 20px;background:var(--bg)}
+.tip b.n{font:700 34px/1 "Zilla Slab",serif;color:var(--red);display:block;margin-bottom:6px}
+:root[data-theme=dark] .tip b.n{color:#ff8a98}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .tip b.n{color:#ff8a98}}
+.tip h3{font-size:20px;margin-bottom:6px}
+.tip p{margin:0;color:var(--mut);font-size:16px}
+.sure{display:grid;grid-template-columns:minmax(9em,15em) minmax(0,1fr) 4.6em;gap:12px;align-items:center;font-size:15px}
+.sure .tr{height:22px;background:var(--panel);border-radius:11px;overflow:hidden}
+.sure .tr i{display:block;height:100%;background:var(--ok);border-radius:11px}
+tr.me td{background:color-mix(in srgb,var(--box) 18%,transparent)}
+@media(max-width:600px){.sure{grid-template-columns:minmax(0,1fr) 4.2em}.sure .tr{grid-column:1/-1;grid-row:2}}
+</style>
+<section class="band" role="tabpanel" id="partido" aria-labelledby="t-partido" hidden>
+  <div class="wrap">
+    <h2 id="exTitle">Lo que dice el experto</h2>
+    <p class="lead2 mut" id="exLead"></p>
+    <div class="kpis" id="exKpis"></div>
+    <h3 style="margin-top:30px">Cómo sacarle partido de verdad</h3>
+    <div class="tips" id="tips"></div>
+    <div class="two">
+      <div>
+        <h3>Más datos, más seguridad</h3>
+        <p class="mut" style="margin:.3rem 0 0;font-size:14px">Probabilidad de que el bombo sea justo en la cifra más sospechosa, frente a un sesgo de al menos un 10 % (factores de Bayes).</p>
+        <div class="rows" id="sure"></div>
+      </div>
+      <div>
+        <h3>¿Qué modelo predice mejor?</h3>
+        <p class="mut" style="margin:.3rem 0 0;font-size:14px" id="cvTxt"></p>
+        <div class="scroll"><table class="stack" id="cv"><thead><tr><th>Modelo</th><th class="r">Ventaja real</th><th class="r">z</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:16px;margin:24px 0 8px}
 .kpi{border-top:3px solid var(--ink);padding-top:10px}
 .kpi b{font:700 clamp(28px,3.4vw,38px)/1.1 "Zilla Slab",serif;display:block}
@@ -352,6 +389,8 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
       <div><b>Datos limpios.</b><p>215 Gordos desde 1812 (falta el segundo de 1837), los 13 premios grandes de cada año de 2011 a 2025 y la pedrea completa de 2024 y 2025, contrastados con las cifras oficiales.</p></div>
       <div><b>Números en juego.</b><p>Cada sorteo se pondera por su emisión oficial (de 12.000 números en 1832 a 100.000 hoy). Antes de 1926 se estima, y las cifras altas solo se analizan con emisión oficial.</p></div>
       <div><b>Bayes empírico.</b><p>Cada cifra tiene una tasa con prior Gamma-Poisson; los datos deciden cuánto alejarse del 10 %. Las terminaciones de 2 y 3 cifras usan una Dirichlet jerárquica.</p></div>
+      <div><b>Promedio bayesiano.</b><p>Para cada cifra y terminación, un factor de Bayes compara "bombo justo" con "sesgo de al menos un 10 %". La predicción mezcla ambos modelos según su probabilidad a posteriori.</p></div>
+      <div><b>Validación cruzada.</b><p>Cada año de 2011 a 2025 se predice solo con lo anterior (3.782 números). Así se elige la memoria del modelo: los últimos 10 años pesan el doble que los 10 anteriores.</p></div>
       <div><b>Validación.</b><p>Backtesting año a año, réplica en premios que el modelo no usó para formar sus hipótesis, pruebas χ², KS, rachas y 20.000 historias simuladas.</p></div>
       <div><b>Premios reales.</b><p>La cartera de décimos se evalúa con la tabla oficial de 2026: 15.304 premios por serie, de 20 € a 400.000 € por décimo.</p></div>
       <div><b>Dinero.</b><p>El sorteo reparte el 70 %: de media vuelven 14 € por cada décimo de 20 €, elijáis el número que elijáis.</p></div>

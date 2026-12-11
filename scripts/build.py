@@ -12,6 +12,9 @@ data = {
     'pedrea': [[int(r['anio']), int(r['numero'])] for r in rows('pedrea_2024_2025.csv')],
     'emision': {r['anio']: [int(n) for n in r['numeros'].split('|')] for r in rows('emision_oficial.csv')},
 }
+ajuste = ROOT / 'data' / 'ajuste.json'
+if ajuste.exists():
+    data['ajuste'] = json.loads(ajuste.read_text(encoding='utf-8'))
 tpl = (ROOT / 'src' / 'index.html').read_text(encoding='utf-8')
 out = (tpl.replace('/*DATA*/', 'const DATA = ' + json.dumps(data, separators=(',', ':')) + ';')
           .replace('/*ENGINE*/', (ROOT / 'src' / 'engine.js').read_text(encoding='utf-8'))

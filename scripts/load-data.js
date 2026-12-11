@@ -9,5 +9,7 @@ module.exports = function loadData() {
   const pedrea = rows('pedrea_2024_2025.csv').map(([y, n]) => [+y, +n]);
   const emision = {};
   rows('emision_oficial.csv').forEach(([y, n]) => { emision[+y] = n.split('|').map(Number); });
-  return { gordos, mayores, pedrea, emision };
+  const aj = path.join(dir, 'ajuste.json');
+  const ajuste = fs.existsSync(aj) ? JSON.parse(fs.readFileSync(aj, 'utf8')) : null;
+  return { gordos, mayores, pedrea, emision, ajuste };
 };

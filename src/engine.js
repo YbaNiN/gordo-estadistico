@@ -51,33 +51,51 @@ function createEngine(DATA) {
   const LO = Math.log(0.5), HI = Math.log(1e7), CAP = Math.log(1e6);
   const lerp = (la, v) => { la = Math.min(la, CAP); return v <= 50 ? la + (HI - la) * (50 - v) / 50 : la + (LO - la) * (v - 50) / 50; };
   function dirML(n, m, la) { const A = Math.exp(la), Nn = n.reduce((s, v) => s + v, 0); let s = lgamma(A) - lgamma(A + Nn); for (let i = 0; i < n.length; i++) if (n[i] > 0) s += lgamma(A * m[i] + n[i]) - lgamma(A * m[i]); return s; }
-  function posStats(ds, k) {
+  const logMeanExp = a => { const m = Math.max(...a); return m + Math.log(a.reduce((s, v) => s + Math.exp(v - m), 0) / a.length); };
+  const BF_GRID = Array.from({ length: 41 }, (_, i) => Math.log(1) + (Math.log(100) - Math.log(1)) * i / 40); // H1 = sesgo de tamaño práctico: desviación típica relativa entre el 10 % y el 100 % (concentración log-uniforme en [1, 100])
+  function posStats(ds, k, wf) {
     const n = Array(10).fill(0), E = Array(10).fill(0); let used = 0;
-    for (const d of ds) { if (k >= 3 && !d.off) continue; used++; n[digit(d.x, k)]++; for (let j = 0; j < 10; j++) E[j] += countWithDigit(d.N, k, j) / d.N; }
+    for (const d of ds) { if (k >= 3 && !d.off) continue; const w = wf ? wf(d) : 1; used += w; n[digit(d.x, k)] += w; for (let j = 0; j < 10; j++) E[j] += w * countWithDigit(d.N, k, j) / d.N; }
     const chi = n.reduce((s, v, j) => s + (E[j] > 0 ? (v - E[j]) ** 2 / E[j] : 0), 0);
     const ml = la => { const a = Math.exp(la); let s = 0; for (let j = 0; j < 10; j++) { if (E[j] <= 0) continue; s += lgamma(a + n[j]) - lgamma(a) - lgamma(n[j] + 1) + a * Math.log(a / (a + E[j])) + n[j] * Math.log(E[j] / (a + E[j])); } return s; };
+    const m0 = (() => { let s = 0; for (let j = 0; j < 10; j++) if (E[j] > 0) s += n[j] * Math.log(E[j]) - E[j] - lgamma(n[j] + 1); return s; })();
     const la = used ? maximize(ml, Math.log(0.05), CAP) : CAP;
-    return { k, n, E, used, chi, p: chi2p(chi, 9), la };
+    const lbf = used ? logMeanExp(BF_GRID.map(l => ml(l) - m0)) : 0; // log factor de Bayes sesgo/justo
+    return { k, n, E, used, chi, p: chi2p(chi, 9), la, lbf, w0: 1 / (1 + Math.exp(lbf)) };
   }
   function digitProbs(P, v) { const a = Math.exp(lerp(P.la, v)); const th = P.n.map((c, j) => P.E[j] > 0 ? (a + c) / (a + P.E[j]) : 1); const s = th.reduce((x, y) => x + y, 0); return th.map(t => t / s); }
   function termProbs(n, m, la, v) { const A = Math.exp(lerp(la, v)), Nn = n.reduce((s, x) => s + x, 0); return n.map((c, i) => (A * m[i] + c) / (A + Nn)); }
-  function fit(ds) {
-    const POS = [0, 1, 2, 3, 4].map(k => posStats(ds, k));
+  function fit(ds, opts = {}) {
+    const ref = opts.ref ?? Math.max(...ds.map(d => d.y)), half = opts.half;
+    const wf = half ? d => 0.5 ** ((ref - d.y) / half) : null;
+    const POS = [0, 1, 2, 3, 4].map(k => posStats(ds, k, wf));
     const n2 = Array(100).fill(0), n3 = Array(1000).fill(0);
-    ds.forEach(d => { n2[d.x % 100]++; n3[d.x % 1000]++; });
-    const F = { POS, n2, n3, T: ds.length };
+    ds.forEach(d => { const w = wf ? wf(d) : 1; n2[d.x % 100] += w; n3[d.x % 1000] += w; });
+    const F = { POS, n2, n3, T: ds.length, half: half || 0 };
+    const mult = (n, m) => n.reduce((s, c, i) => s + (c > 0 ? c * Math.log(m[i]) : 0), 0);
     const b2 = base2(F, 50);
     F.la2 = maximize(l => dirML(n2, b2, l), Math.log(0.5), CAP);
+    F.lbf2 = logMeanExp(BF_GRID.map(l => dirML(n2, b2, l))) - mult(n2, b2); F.w02 = 1 / (1 + Math.exp(F.lbf2));
     const b3 = base3(F, 50, termProbs(n2, b2, F.la2, 50));
     F.la3 = maximize(l => dirML(n3, b3, l), Math.log(0.5), CAP);
+    F.lbf3 = logMeanExp(BF_GRID.map(l => dirML(n3, b3, l))) - mult(n3, b3); F.w03 = 1 / (1 + Math.exp(F.lbf3));
     return F;
   }
   function base2(F, v) { const p0 = digitProbs(F.POS[0], v), p1 = digitProbs(F.POS[1], v); return F.n2.map((_, i) => p0[i % 10] * p1[Math.floor(i / 10)]); }
   function base3(F, v, P2) { const p2 = digitProbs(F.POS[2], v); return F.n3.map((_, i) => P2[i % 100] * p2[Math.floor(i / 100)]); }
-  function predict(F, v) {
-    const p = F.POS.map(P => digitProbs(P, v));
-    const P2 = termProbs(F.n2, base2(F, v), F.la2, v);
-    const P3 = termProbs(F.n3, base3(F, v, P2), F.la3, v);
+  function predict(F, v, expert) {
+    if (!expert) {
+      const p = F.POS.map(P => digitProbs(P, v));
+      const P2 = termProbs(F.n2, base2(F, v), F.la2, v);
+      const P3 = termProbs(F.n3, base3(F, v, P2), F.la3, v);
+      return { p, P2, P3 };
+    }
+    // Promedio bayesiano: cada pieza mezcla "bombo justo" y "bombo sesgado" según su probabilidad a posteriori
+    const p = F.POS.map(P => digitProbs(P, 50).map(q => P.w0 * 0.1 + (1 - P.w0) * q));
+    const b2 = F.n2.map((_, i) => p[0][i % 10] * p[1][Math.floor(i / 10)]);
+    const P2 = termProbs(F.n2, b2, F.la2, 50).map((q, i) => F.w02 * b2[i] + (1 - F.w02) * q);
+    const b3 = F.n3.map((_, i) => P2[i % 100] * p[2][Math.floor(i / 100)]);
+    const P3 = termProbs(F.n3, b3, F.la3, 50).map((q, i) => F.w03 * b3[i] + (1 - F.w03) * q);
     return { p, P2, P3 };
   }
   // probabilidad de cada número 0..N-1 (normalizada)
@@ -103,9 +121,9 @@ function createEngine(DATA) {
   // ---------------- modelo de uso ----------------
   const POOLS = { todo: gordos.concat(mayores, pedrea), mayores: gordos.concat(mayores), gordos };
   const fits = {};
-  const getFit = src => fits[src] || (fits[src] = fit(POOLS[src]));
+  const getFit = (src, half = 0) => { const key = src + '|' + half; return fits[key] || (fits[key] = fit(POOLS[src], { half, ref: 2026 })); };
   function model(v, opts = {}) {
-    const F = getFit(opts.src || 'todo'), pr = predict(F, v), prob = fullProbs(pr, 100000, opts.avoid);
+    const F = getFit(opts.src || 'todo', opts.half || 0), pr = predict(F, v, opts.expert), prob = fullProbs(pr, 100000, opts.avoid);
     const top = [];
     for (let x = 0; x < 100000; x++) { if (top.length < 10 || prob[x] > prob[top[top.length - 1]]) { top.push(x); top.sort((a, b) => prob[b] - prob[a] || a - b); if (top.length > 10) top.pop(); } }
     const rank = a => a.map((q, i) => [i, q]).sort((a, b) => b[1] - a[1]);
@@ -193,10 +211,10 @@ function createEngine(DATA) {
     return { best, pAny: x => P_ANY_UNIFORM * A(x) / base, pExtract: x => 1807 * prob[x] };
   }
   // ¿La pedrea de un año predice la del siguiente? Entrena con todo lo anterior y mira los ~1.806 números extraídos
-  function backtestPedrea() {
+  function backtestPedrea(opts = {}) {
     const pool = POOLS.todo, years = Object.keys(pedreaSet).map(Number).sort();
     return years.map(t => {
-      const F = fit(pool.filter(d => d.y < t)), pr = predict(F, 50), q = fullProbs(pr, 100000, false);
+      const F = fit(pool.filter(d => d.y < t), { half: opts.half || 0, ref: t }), pr = predict(F, 50, opts.expert), q = fullProbs(pr, 100000, false);
       const sorted = Float64Array.from(q).sort(), thr = sorted[Math.floor(0.9 * 100000)];
       const ext = pool.filter(d => d.y === t).map(d => d.x); let hits = 0, ll = 0;
       ext.forEach(x => { if (q[x] > thr) hits++; ll += Math.log(q[x] * 100000); });
@@ -207,6 +225,65 @@ function createEngine(DATA) {
   }
   const pedPos = pedrea.length ? [0, 1, 2, 3, 4].map(k => posStats(pedrea, k)) : [];
   const pedDigits = Object.keys(pedreaSet).map(Number).sort().map(y => { const c = Array(10).fill(0); pedreaSet[y].forEach(x => c[x % 10]++); return { y, c, n: pedreaSet[y].size }; });
+
+  // ---------------- análisis experto ----------------
+  // Validación cruzada temporal: cada año 2011-2025 se predice solo con lo anterior. Puntuación logarítmica frente al azar.
+  const CANDIDATES = [
+    { id: 'experto', label: 'Experto (promedio bayesiano)', v: 50, expert: true, half: 0 },
+    { id: 'experto25', label: 'Experto, memoria de 25 años', v: 50, expert: true, half: 25 },
+    { id: 'experto10', label: 'Experto, memoria de 10 años', v: 50, expert: true, half: 10 },
+    { id: 'eb', label: 'Bayes empírico (versión anterior)', v: 50, expert: false, half: 0 },
+    { id: 'eb10', label: 'Bayes empírico, memoria de 10 años', v: 50, expert: false, half: 10 },
+    { id: 'rachas', label: 'Rachas', v: 85, expert: false, half: 0 }];
+  function tune(onProgress) {
+    const pool = POOLS.todo, years = Object.keys(results).map(Number).sort((a, b) => a - b), halves = [...new Set(CANDIDATES.map(c => c.half))];
+    const acc = CANDIDATES.map(c => ({ ...c, n: 0, s: 0, s2: 0, nP: 0, sP: 0, nM: 0, sM: 0 }));
+    years.forEach((t, yi) => {
+      const ext = pool.filter(d => d.y === t);
+      halves.forEach(h => {
+        const F = fit(pool.filter(d => d.y < t), { half: h, ref: t });
+        acc.filter(a => a.half === h).forEach(a => {
+          const pr = predict(F, a.v, a.expert); let Z = 0; const q = new Float64Array(100000);
+          for (let x = 0; x < 100000; x++) { q[x] = pr.P3[x % 1000] * pr.p[3][digit(x, 3)] * pr.p[4][digit(x, 4)]; Z += q[x]; }
+          ext.forEach(d => { const l = Math.log(q[d.x] / Z * 1e5); a.n++; a.s += l; a.s2 += l * l; if (d.kind === 'pedrea') { a.nP++; a.sP += l; } else { a.nM++; a.sM += l; } });
+        });
+      });
+      if (onProgress) onProgress((yi + 1) / years.length);
+    });
+    return acc.map(a => { const m = a.s / a.n, sd = Math.sqrt(Math.max(0, a.s2 / a.n - m * m)), se = sd / Math.sqrt(a.n);
+      return { id: a.id, label: a.label, v: a.v, expert: a.expert, half: a.half, n: a.n, mean: m, se, z: m / se, lift: Math.exp(m), liftP: a.nP ? Math.exp(a.sP / a.nP) : null, liftM: Math.exp(a.sM / a.nM) }; });
+  }
+  // Muestreador Gamma (Marsaglia-Tsang)
+  function rgamma(a, r) { if (a < 1) return rgamma(a + 1, r) * Math.pow(r(), 1 / a); const d = a - 1 / 3, c = 1 / Math.sqrt(9 * d); for (;;) { let x, v; do { const u1 = r(), u2 = r(); x = Math.sqrt(-2 * Math.log(u1 || 1e-12)) * Math.cos(2 * Math.PI * u2); v = 1 + c * x; } while (v <= 0); v = v * v * v; const u = r(); if (u < 1 - 0.0331 * x ** 4 || Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v; } }
+  // Ventaja creíble de un número dentro del promedio bayesiano: cada cifra es justa con probabilidad w0;
+  // si no, su sesgo sale de la posterior con prior de sesgo práctico (concentración 10). Devuelve intervalo del 95 %.
+  function edge(x, opts = {}) {
+    const F = getFit(opts.src || 'todo', opts.half || 0), r = rng(99), S = opts.S || 4000, lx = [], A0 = 10;
+    for (let s = 0; s < S; s++) {
+      let L = 1;
+      F.POS.forEach((P, k) => { if (r() < P.w0) return; const th = P.n.map((c, j) => P.E[j] > 0 ? rgamma(A0 + c, r) / (A0 + P.E[j]) : 0), sum = th.reduce((a, b) => a + b, 0); L *= 10 * th[digit(x, k)] / sum; });
+      lx.push(L);
+    }
+    const b = lx.sort((u, v) => u - v), q = f => b[Math.min(S - 1, Math.floor(f * S))];
+    return { lo: q(0.025), med: q(0.5), hi: q(0.975), mean: lx.reduce((a, v) => a + v, 0) / S, pBetter: lx.filter(v => v > 1.0001).length / S, pSame: lx.filter(v => Math.abs(v - 1) <= 1e-4).length / S };
+  }
+  // ¿Bolas "pesadas"? Si algunas bolas salieran más, los mismos números repetirían entre años
+  const overlap = (() => {
+    const ys = Object.keys(pedreaSet).map(Number).sort(); if (ys.length < 2) return null;
+    const ext = y => { const s = new Set(pedreaSet[y]); const r = results[y]; if (r) [r.p1, r.p2, r.p3, ...r.p4, ...r.p5].forEach(x => s.add(x)); return s; };
+    const a = ext(ys[0]), b = ext(ys[1]), both = [...a].filter(x => b.has(x)), e = a.size * b.size / 100000;
+    let cdf = 0; for (let i = 0; i <= both.length; i++) cdf += Math.exp(-e + i * Math.log(e) - lgamma(i + 1));
+    let lo = 0, hi = 200; for (let it = 0; it < 80; it++) { const m = (lo + hi) / 2; let c = 0; for (let i = 0; i <= both.length; i++) c += Math.exp(-m + i * Math.log(m) - lgamma(i + 1)); if (c > 0.05) lo = m; else hi = m; }
+    const cv2 = Math.max(0, lo / e - 1), alpha = cv2 > 0 ? 1 / cv2 : Infinity, eTwo = 2 * 1807 / 100000;
+    return { years: ys, n1: a.size, n2: b.size, k: both.length, exp: e, pHigh: 1 - cdf + Math.exp(-e + both.length * Math.log(e) - lgamma(both.length + 1)), both, cv2Up: cv2, liftTwiceUp: isFinite(alpha) ? (alpha + 2) / (alpha + eTwo) : 1 };
+  })();
+  // Dinero: valor esperado de un décimo, con impuestos (20 % de lo que pase de 40.000 € por décimo)
+  const money = (() => {
+    const tax = e => Math.max(0, e - 40000) * 0.2, gross = 14;
+    const taxEV = (tax(PREMIOS.p1) + tax(PREMIOS.p2) + tax(PREMIOS.p3) + 2 * tax(PREMIOS.p4) + 8 * tax(PREMIOS.p5)) / 100000;
+    const net = gross - taxEV;
+    return { gross, net, taxEV, ret: net / 20, breakEven: 20 / net, netP1: PREMIOS.p1 - tax(PREMIOS.p1), recargo: r => net / (20 + r) };
+  })();
 
   // ---------------- pruebas clásicas sobre los Gordos ----------------
   const X = GX, T = X.length;
@@ -261,7 +338,7 @@ function createEngine(DATA) {
     const items = []; let yi = 0;
     function step(nYears) {
       for (let s = 0; s < nYears && yi < years.length; s++, yi++) {
-        const t = years[yi], F = fit(pool.filter(d => d.y < t)), pr = predict(F, 50);
+        const t = years[yi], F = fit(pool.filter(d => d.y < t), { half: opts.half || 0, ref: t }), pr = predict(F, 50, opts.expert);
         const tests = pool.filter(d => d.y === t && d.kind !== 'pedrea'), Ns = [...new Set(tests.map(d => d.N))];
         const cache = {};
         for (const N of Ns) { const q = new Float64Array(N); let Z = 0; for (let x = 0; x < N; x++) { q[x] = pr.P3[x % 1000] * pr.p[3][digit(x, 3)] * pr.p[4][digit(x, 4)]; Z += q[x]; } cache[N] = { q, Z }; }
@@ -284,6 +361,7 @@ function createEngine(DATA) {
   }
 
   return {
+    CANDIDATES, tune, edge, overlap, money, ajuste: DATA.ajuste || null, predict, fit,
     gordos, mayores, pedrea, pedreaSet, pedPos, pedDigits, CATS, P_ANY_UNIFORM, cobrar, backtestPedrea, results, PREMIOS, GPOS, tests, repeats, zeros2, max2, gn2, gn3, rep,
     model, evaluate, portfolio, history, prizesFor, popular, monteCarlo, backtest, getFit,
     never2: gn2.map((c, i) => c ? -1 : i).filter(i => i >= 0), chi2p
