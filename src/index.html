@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El Gordo por estadística</title>
+<meta name="claude:search" content="Programa para elegir un número de la Lotería de Navidad con estadística: bolas de boj que giran y se paran en el número propuesto, pestañas para comprobar un número, repartir varios décimos y ver si el modelo acierta de verdad. Usa los Gordos desde 1812 y los premios grandes desde 2011, con Bayes empírico, simulación Monte Carlo y validación año a año. Parecido a un generador de números de lotería o una calculadora de probabilidades.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday para enseñar en familia: festivo arriba, claro y honesto abajo
+   IDEA el sorteo del Teatro Real: bolas de boj sobre terciopelo rojo, cantadas una a una
+   PICTURE cinco bolas grandes que giran y se paran en el número; debajo, la probabilidad de cada cifra
+   COLOUR blanco, tinta casi negra, rojo terciopelo #9e1b32, boj #e2b867, verde #1f6b52 para "lo normal del azar"
+   TYPE Zilla Slab (numerales de décimo) + Inter
+   LAYOUT banda roja con título, bolas y botón grande; pestañas debajo; en móvil: título, bolas, botón, pestañas */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15110f);--ink:light-dark(#17120f,#f3ece4);--mut:light-dark(#5d544d,#b5aaa0);--line:light-dark(#e6dfd8,#3a322c);--red:#9e1b32;--red2:#6f1023;--box:#e2b867;--ok:light-dark(#1f6b52,#5fc39c);--hot:light-dark(#b0282f,#ff7a7f);--panel:light-dark(#f7f3ef,#201a17)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Zilla Slab",Georgia,serif;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h2{font-size:clamp(28px,3.6vw,42px);max-width:28ch}
+h3{font-size:22px}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.mut{color:var(--mut)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+a{color:inherit}
+button{font:600 17px Inter,sans-serif;min-height:48px;padding:0 22px;border-radius:999px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{filter:brightness(1.06)}button:active{transform:translateY(1px)}
+button:focus-visible,input:focus-visible,[role=tab]:focus-visible{outline:3px solid var(--box);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.stage{background:radial-gradient(110% 80% at 50% 0%,#c02a45 0%,var(--red) 42%,var(--red2) 100%);color:#fff6ee;position:relative}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.stage h1{font-size:clamp(34px,5vw,56px)}
+.sub{margin:.45rem 0 0;color:#ffd9cf}
+.ghost{background:transparent;color:#fff6ee;border-color:rgba(255,255,255,.35);min-height:44px;padding:0 16px;font-size:15px;flex:none}
+.balls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(8px,2.2vw,26px);max-width:880px;margin:clamp(24px,3.5vw,42px) auto 0}
+.ball{display:flex;flex-direction:column;align-items:center;gap:10px}
+.sph{width:100%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;position:relative;background:radial-gradient(circle at 34% 28%,#fff3d1 0%,#f0cd85 22%,var(--box) 48%,#b9863c 82%,#8a5f26 100%);box-shadow:0 16px 0 -7px rgba(0,0,0,.3),inset -6px -10px 18px rgba(90,50,10,.35)}
+.sph::after{content:"";position:absolute;inset:8%;border-radius:50%;background:repeating-radial-gradient(circle at 70% 120%,rgba(120,72,20,.10) 0 3px,transparent 3px 9px);pointer-events:none}
+.sph b{font:700 clamp(36px,9vw,96px)/1 "Zilla Slab",Georgia,serif;color:#3a210c;position:relative;z-index:1}
+.spin .sph{animation:wob .18s linear infinite alternate}
+@keyframes wob{from{transform:rotate(-7deg) translateY(-3px)}to{transform:rotate(7deg) translateY(2px)}}
+.land{animation:land .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes land{from{transform:scale(1.18)}}
+.meter{width:100%;height:8px;border-radius:4px;background:rgba(255,255,255,.18);position:relative;overflow:hidden}
+.meter i{position:absolute;inset:0 auto 0 0;background:#ffe2a6;border-radius:4px;transition:width .4s}
+.meter u{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff;left:50%}
+.pct{font:600 15px Inter,sans-serif}
+.ball small{font-size:13px;color:#ffd9cf;text-align:center;line-height:1.2}
+.go{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px;margin-top:28px}
+.cta{background:var(--box);border-color:var(--box);color:#3a210c;font-size:20px;min-height:58px;padding:0 34px;box-shadow:0 6px 0 #9b6c2c}
+.cta:active{transform:translateY(3px);box-shadow:0 3px 0 #9b6c2c}
+.seg{display:inline-flex;background:rgba(0,0,0,.22);border-radius:999px;padding:4px;gap:2px;flex-wrap:wrap;justify-content:center}
+.seg label{display:block;cursor:pointer}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:9px 16px;border-radius:999px;font-size:15px;font-weight:600;color:#ffe6dc;min-height:40px}
+.seg input:checked+span{background:#fff6ee;color:var(--red)}
+.seg input:focus-visible+span{outline:3px solid var(--box)}
+.odds{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 30px;margin-top:22px;text-align:center}
+.odds b{font:700 clamp(22px,3vw,30px) "Zilla Slab",serif;display:block}
+.odds span{color:#ffd9cf;font-size:14px}
+@media(max-width:600px){.ball small{display:none}.pct{font-size:13px}.ghost{display:none}.cta{width:100%}}
+</style>
+<section class="band stage">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>El Gordo 2026, por estadística</h1>
+        <p class="sub" id="sub">215 Gordos desde 1812 y 195 premios grandes desde 2011, analizados</p>
+      </div>
+      <button class="ghost" id="fs" type="button">Pantalla completa</button>
+    </div>
+    <div class="balls" id="balls" aria-live="polite"></div>
+    <div class="go">
+      <button class="cta" id="bGo" type="button">Sacar el número</button>
+      <div class="seg" role="radiogroup" aria-label="Estilo">
+        <label><input type="radio" name="sty" value="0"><span>Azar puro</span></label>
+        <label><input type="radio" name="sty" value="50" checked><span>Equilibrado</span></label>
+        <label><input type="radio" name="sty" value="85"><span>Rachas</span></label>
+      </div>
+    </div>
+    <div class="odds">
+      <div><b class="num" id="odds">—</b><span>según el modelo</span></div>
+      <div><b class="num">1 entre 100.000</b><span>en el bombo, para cualquier número</span></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-inline:max(5vw,16px)}
+.tabs .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+[role=tab]{flex:none;border:0;border-radius:0;background:none;min-height:56px;padding:0 16px;font-size:16px;color:var(--mut);border-bottom:3px solid transparent}
+[role=tab][aria-selected=true]{color:var(--ink);border-bottom-color:var(--red)}
+[role=tabpanel][hidden]{display:none}
+.lead2{font-size:19px;max-width:62ch;margin:.7rem 0 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:16px;margin-top:24px}
+.card{border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--panel)}
+.card .big{font:700 clamp(38px,5vw,54px)/1 "Zilla Slab",serif;color:var(--red)}
+:root[data-theme=dark] .card .big{color:#ff8a98}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .card .big{color:#ff8a98}}
+.card h3{margin:.5rem 0 .3rem}
+.card p{margin:0;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.chip{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-width:9em}
+.chip b{font:700 28px "Zilla Slab",serif}
+.chip span{font-size:14px;color:var(--mut)}
+.note{margin-top:24px;padding:16px 18px;border-left:4px solid var(--box);background:var(--panel);border-radius:0 12px 12px 0;max-width:72ch}
+</style>
+<nav class="tabs" aria-label="Secciones"><div class="wrap" role="tablist">
+  <button role="tab" id="t-porque" aria-controls="porque" aria-selected="true">Por qué este número</button>
+  <button role="tab" id="t-comprobar" aria-controls="comprobar" aria-selected="false">Comprobar mi número</button>
+  <button role="tab" id="t-decimos" aria-controls="decimos" aria-selected="false">Varios décimos</button>
+  <button role="tab" id="t-funciona" aria-controls="funciona" aria-selected="false">¿Funciona de verdad?</button>
+  <button role="tab" id="t-curiosos" aria-controls="curiosos" aria-selected="false">Para curiosos</button>
+</div></nav>
+
+<section class="band" role="tabpanel" id="porque" aria-labelledby="t-porque">
+  <div class="wrap">
+    <h2 id="whyTitle">Por qué este número</h2>
+    <p class="lead2 mut" id="whyLead"></p>
+    <div class="cards" id="why"></div>
+    <h3 style="margin-top:32px">Si preferís elegir solo la terminación</h3>
+    <div class="chips" id="terms"></div>
+    <p class="note">Esto es un juego con matemáticas de verdad, no un truco. En la pestaña <a href="#funciona">¿Funciona de verdad?</a> ponemos el modelo a prueba con los sorteos reales.</p>
+  </div>
+</section>
+
+<style>
+.check{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:22px}
+.check input{font:700 clamp(40px,7vw,60px)/1 "Zilla Slab",serif;letter-spacing:.06em;width:7.4ch;padding:8px 14px;border:2px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);text-align:center}
+.prim{background:var(--red);border-color:var(--red);color:#fff;font-size:18px;min-height:54px}
+.err{color:var(--hot);font-weight:600;min-height:1.5em;margin-top:8px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 48px;margin-top:26px}
+.rankbar{position:relative;height:28px;border-radius:14px;background:linear-gradient(90deg,var(--box),color-mix(in srgb,var(--box) 25%,var(--panel)));margin:14px 0 6px}
+.rankbar i{position:absolute;top:-6px;width:4px;height:40px;background:var(--red);border-radius:2px;transform:translateX(-2px)}
+.rl{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
+.yrs{display:grid;gap:6px;margin-top:12px}
+.yr{display:grid;grid-template-columns:3.4em minmax(0,1fr) auto;gap:10px;align-items:baseline;font-size:15px;padding:6px 0;border-bottom:1px solid var(--line)}
+.yr .e{font-weight:600}
+.yr.zero{color:var(--mut)}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" role="tabpanel" id="comprobar" aria-labelledby="t-comprobar" hidden>
+  <div class="wrap">
+    <h2>¿Qué tal es vuestro número?</h2>
+    <p class="lead2 mut">Escribid el número del décimo de la familia, del trabajo o del bar, y os decimos qué puesto ocupa entre los 100.000 y qué habría ganado si lo hubierais jugado todos los años desde 2011.</p>
+    <form class="check" id="fCheck" autocomplete="off">
+      <label for="inNum" class="mut" style="width:100%;font-weight:600">Número de 5 cifras</label>
+      <input id="inNum" inputmode="numeric" maxlength="5" value="15640" aria-describedby="err">
+      <button class="prim" type="submit">Comprobar</button>
+    </form>
+    <div class="err" id="err" role="alert"></div>
+    <div class="two" id="checkOut"></div>
+  </div>
+</section>
+
+<style>
+.step{display:flex;align-items:center;gap:10px;margin-top:22px;flex-wrap:wrap}
+.step button.sq{width:54px;padding:0;font-size:26px}
+.step output{font:700 46px/1 "Zilla Slab",serif;min-width:2.2ch;text-align:center}
+.minis{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.mini{font:700 22px "Zilla Slab",serif;color:#3a210c;padding:8px 14px;border-radius:999px;background:radial-gradient(circle at 30% 25%,#fff3d1,var(--box) 55%,#b9863c);box-shadow:0 3px 0 rgba(0,0,0,.2)}
+.cmp{display:grid;gap:18px;margin-top:28px}
+.cmpr{display:grid;grid-template-columns:minmax(9em,15em) minmax(0,1fr);gap:8px 18px;align-items:center}
+.cmpr h3{font-size:19px}
+.cmpr .bars{display:grid;gap:6px}
+.hb{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4em;gap:10px;align-items:center;font-size:15px}
+.hb .tr{height:18px;background:var(--panel);border-radius:9px;overflow:hidden}
+.hb .tr i{display:block;height:100%;border-radius:9px;background:var(--ink)}
+.hb.b .tr i{background:var(--red)}
+.cmpr.me h3{color:var(--red)}
+@media(max-width:600px){.cmpr{grid-template-columns:minmax(0,1fr)}.hb{grid-template-columns:7.5em minmax(0,1fr) 3.6em}}
+</style>
+<section class="band" role="tabpanel" id="decimos" aria-labelledby="t-decimos" hidden>
+  <div class="wrap">
+    <h2>Si vais a comprar varios décimos, repartidlos</h2>
+    <p class="lead2 mut">Comprar varios décimos del mismo número es todo o nada. Repartiéndolos entre terminaciones distintas se multiplica la probabilidad de cobrar algo. Lo calculamos simulando el sorteo completo, con la tabla oficial de premios, miles de veces.</p>
+    <div class="step">
+      <button class="sq" id="kMinus" type="button" aria-label="Uno menos">−</button>
+      <output id="kOut" aria-live="polite">10</output>
+      <button class="sq" id="kPlus" type="button" aria-label="Uno más">+</button>
+      <span class="mut" style="margin-right:8px">décimos</span>
+      <button class="prim" id="bPf" type="button">Repartir décimos</button>
+    </div>
+    <div class="minis" id="minis"></div>
+    <div class="cmp" id="cmp"></div>
+    <p class="note" id="pfNote"></p>
+  </div>
+</section>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:16px;margin:24px 0 8px}
+.kpi{border-top:3px solid var(--ink);padding-top:10px}
+.kpi b{font:700 clamp(28px,3.4vw,38px)/1.1 "Zilla Slab",serif;display:block}
+.kpi span{font-size:14px;color:var(--mut)}
+.fig{position:relative;height:300px;margin-top:14px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,sans-serif;fill:var(--mut);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.prog{height:10px;border-radius:5px;background:var(--panel);overflow:hidden;margin-top:14px}
+.prog i{display:block;height:100%;background:var(--box);width:0;transition:width .2s}
+.rows{display:grid;gap:8px;margin-top:12px}
+.rr{display:grid;grid-template-columns:minmax(8em,13em) minmax(0,1fr) 5.4em;gap:12px;align-items:center;font-size:15px}
+.track{position:relative;height:22px}
+.track .bar{position:absolute;left:0;top:4px;bottom:4px;background:var(--ink);border-radius:0 3px 3px 0}
+.track .bar.out{background:var(--hot)}
+.track .exp{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ok)}
+.track .band95{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--ok) 14%,transparent);border-left:1px dashed var(--ok);border-right:1px dashed var(--ok)}
+@media(max-width:600px){.rr{grid-template-columns:minmax(0,1fr) 4.6em}.rr .track{grid-column:1/-1;grid-row:2}}
+</style>
+<section class="band" role="tabpanel" id="funciona" aria-labelledby="t-funciona" hidden>
+  <div class="wrap">
+    <h2 id="btTitle">Poniendo el modelo a prueba…</h2>
+    <p class="lead2 mut" id="btLead">Para cada año desde 1900, el modelo solo ve los sorteos anteriores y puntúa los números que salieron después. Si de verdad predijera algo, acertaría más que el azar.</p>
+    <div class="prog" id="btProg"><i></i></div>
+    <div class="kpis" id="btKpis"></div>
+    <h3 style="margin-top:20px">Ventaja acumulada frente al azar</h3>
+    <p class="mut" style="margin:.3rem 0 0;font-size:15px">Si la línea subiera y se saliera de la franja verde, el modelo estaría ganando al azar. Dentro de la franja, es pura suerte.</p>
+    <div class="fig"><svg id="btSvg" role="img" aria-label="Ventaja acumulada del modelo frente al azar"></svg></div>
+    <h3 style="margin-top:34px">¿Se repiten las "rachas" de los Gordos en otros premios?</h3>
+    <p class="mut" style="margin:.3rem 0 0;font-size:15px" id="repTxt"></p>
+    <div class="rows" id="rep"></div>
+    <p class="note" id="btNote"></p>
+  </div>
+</section>
+
+<style>
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:13px;color:var(--mut)}
+td.r,th.r{text-align:right}
+.tag{display:inline-block;padding:1px 9px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
+.tag.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.tag.hot{background:color-mix(in srgb,var(--hot) 16%,transparent);color:var(--hot)}
+.dr{display:grid;grid-template-columns:2em minmax(0,1fr) 3em 4.4em;gap:10px;align-items:center;font-size:15px}
+.lead{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;align-items:end;height:120px;margin:14px 0 28px}
+.lead div{background:var(--box);border-radius:4px 4px 0 0;position:relative}
+.lead span{position:absolute;bottom:-22px;left:0;right:0;text-align:center;font-size:13px}
+.adv{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:18px 32px;margin-top:16px}
+.adv label{font-weight:600}
+input[type=range]{width:100%;height:44px;accent-color:var(--red);margin:0}
+.ck{display:flex;gap:10px;align-items:center;font-weight:500!important}
+.ck input{width:22px;height:22px;accent-color:var(--red)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:20px 32px;margin-top:18px}
+.steps p{margin:.35rem 0 0;font-size:16px}
+details{margin-top:26px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.gordos{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.5em,1fr));gap:4px 16px;font-size:14px;margin-top:10px}
+.src{font-size:14px;margin-top:22px}
+@media(max-width:600px){table{font-size:13px}th,td{padding:7px 5px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mut);text-align:left}}
+</style>
+<section class="band" role="tabpanel" id="curiosos" aria-labelledby="t-curiosos" hidden>
+  <div class="wrap">
+    <h2 id="finding">Calculando…</h2>
+    <p class="lead2 mut" id="findingTxt"></p>
+    <h3 style="margin-top:28px">Ajustes del modelo</h3>
+    <div class="adv">
+      <div><label for="w">Cuánto pesa el historial: <span id="wl"></span></label><input id="w" type="range" min="0" max="100" step="1" value="50"><div class="rl"><span>Azar puro</span><span>Lo que dicen los datos</span><span>Fe ciega</span></div></div>
+      <div style="display:grid;gap:12px;align-content:start">
+        <label class="ck"><input id="srcAll" type="checkbox" checked> Usar también los premios grandes de 2011 a 2025</label>
+        <label class="ck"><input id="pop" type="checkbox"> Evitar números muy pedidos (fechas, capicúas, antiguos Gordos)</label>
+      </div>
+    </div>
+    <h3 style="margin-top:34px">Catorce pruebas sobre los Gordos</h3>
+    <p class="mut" style="margin:.3rem 0 14px;font-size:15px">Cada valor p se corrige por comparaciones múltiples (Holm): con tantas pruebas, alguna rareza sale siempre por suerte.</p>
+    <div class="scroll"><table class="stack" id="tests"><thead><tr><th>Prueba</th><th>Qué mira</th><th class="r">Resultado</th><th class="r">p</th><th class="r">p corregida</th><th>Veredicto</th></tr></thead><tbody></tbody></table></div>
+    <div class="two">
+      <div>
+        <h3>Reintegro del Gordo, cifra a cifra</h3>
+        <p class="mut" style="margin:.3rem 0 0;font-size:14px">Franja verde: lo que da el azar el 95 % de las veces. Raya: lo esperado. Última columna: probabilidad del modelo.</p>
+        <div class="rows" id="digits"></div>
+      </div>
+      <div>
+        <h3>Primera cifra, en años con emisión oficial</h3>
+        <p class="mut" style="margin:.3rem 0 0;font-size:14px" id="brTxt"></p>
+        <div class="rows" id="brackets"></div>
+      </div>
+    </div>
+    <h3 style="margin-top:30px" id="mcTitle">Reescribiendo la historia con el azar</h3>
+    <p class="mut" style="margin:.3rem 0 0;font-size:15px;max-width:70ch" id="mcTxt"></p>
+    <div class="lead" id="lead"></div>
+    <h3 style="margin-top:20px">Cómo decide el motor</h3>
+    <div class="steps">
+      <div><b>Datos limpios.</b><p>215 Gordos desde 1812 (falta el segundo de 1837) y los 13 premios grandes de cada año de 2011 a 2025, contrastados con las cifras oficiales.</p></div>
+      <div><b>Números en juego.</b><p>Cada sorteo se pondera por su emisión oficial (de 12.000 números en 1832 a 100.000 hoy). Antes de 1926 se estima, y las cifras altas solo se analizan con emisión oficial.</p></div>
+      <div><b>Bayes empírico.</b><p>Cada cifra tiene una tasa con prior Gamma-Poisson; los datos deciden cuánto alejarse del 10 %. Las terminaciones de 2 y 3 cifras usan una Dirichlet jerárquica.</p></div>
+      <div><b>Validación.</b><p>Backtesting año a año, réplica en premios que el modelo no usó para formar sus hipótesis, pruebas χ², KS, rachas y 20.000 historias simuladas.</p></div>
+      <div><b>Premios reales.</b><p>La cartera de décimos se evalúa con la tabla oficial de 2026: 15.304 premios por serie, de 20 € a 400.000 € por décimo.</p></div>
+      <div><b>Dinero.</b><p>El sorteo reparte el 70 %: de media vuelven 14 € por cada décimo de 20 €, elijáis el número que elijáis.</p></div>
+    </div>
+    <details><summary>Ver los 215 Gordos usados</summary><div class="gordos" id="gordos"></div></details>
+    <p class="src mut">Datos: Gordos 1812–2021 de <a href="https://theobjective.com/loterias/loteria-navidad/2022-12-01/premios-loteria-navidad/">The Objective</a> (1969 corregido a 59536); premios 2011–2025 de <a href="https://lotocrack.com/historico-de-resultados/loteria-de-navidad/resultados-2025/">Lotocrack</a>; emisión por año y tabla de premios del <a href="https://www.loteriasyapuestas.es/f/loterias/documentos/Loter%C3%ADa%20Nacional/Dossier%20de%20prensa/DOSSIER-NAVIDAD-2026.pdf">dossier oficial de SELAE 2026</a>. Es un juego: ninguna estadística cambia la probabilidad de un sorteo justo.</p>
+  </div>
+</section>
+
+<script>
+/*DATA*/
+/*ENGINE*/
+/*APP*/
+</script>
+</body>
+</html>

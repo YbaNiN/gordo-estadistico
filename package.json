@@ -1,0 +1,11 @@
+{
+  "name": "gordo-estadistico",
+  "version": "2.0.0",
+  "description": "Elige un número para la Lotería de Navidad con estadística y comprueba si funciona",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "build": "python3 scripts/build.py",
+    "test": "node scripts/test.js"
+  }
+}
